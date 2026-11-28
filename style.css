@@ -741,3 +741,7 @@ html.still .cg.on{animation:none}
 .noidea.on{border-style:solid;border-color:var(--violet);background:rgba(139,124,255,.18);color:#D9D3FF}
 .q-pm .ar-btn{flex:none;white-space:nowrap}
 .q-pm #glbl{flex:1;min-width:0;text-align:center;line-height:1.3}
+.sec.danger{margin-top:var(--s-l);padding-top:var(--s-m);border-top:var(--hair)}
+.sec.danger p{margin:0 0 var(--s-xs);font-size:var(--step--1)}
+.btn.del{color:var(--claret);border-color:var(--claret-soft);background:var(--claret-soft)}
+.btn.del[data-sure]{color:#fff;background:var(--claret);border-color:var(--claret)}

@@ -21,13 +21,13 @@ On peut l’ajouter à l’écran d’accueil. Elle marche hors ligne.
   - **À l’aveugle** : l’œil, le nez, la bouche, la structure et la note, sans voir
     l’étiquette, puis les pronostics : cépage ou cépages, région, château. Il n’y a pas de
     bonne réponse dans l’appli : les pronostics de chacun sont rangés par date dans le
-    palmarès, pour les comparer ensemble lors de la dégustation aveugle.
+    palmarès, pour les comparer ensemble lors de la session.
   - Dans tous les modes, la note reste vierge tant qu’on n’a pas noté.
-- **Dégustations aveugles**, en groupe :
-  - l’**organisateur** (mode activé dans Réglages par un mot de passe) crée la dégustation aveugle,
+- **Sessions**, en groupe :
+  - l’**organisateur** (mode activé dans Réglages par un mot de passe) crée la session,
     son thème réel caché et ses bouteilles numérotées 1, 2, 3… sans limite, avec
     l’identité complète et une photo ;
-  - chaque **participant** ouvre la dégustation aveugle : les bouteilles s’affichent en tuiles, il
+  - chaque **participant** ouvre la session : les bouteilles s’affichent en tuiles, il
     déguste et donne ses pronostics (cépages, région, château), voit ceux de la tablée et
     propose le thème commun ;
   - l’organisateur **déclare la fin** : les pronostics sont comparés à la réalité, avec
@@ -36,9 +36,9 @@ On peut l’ajouter à l’écran d’accueil. Elle marche hors ligne.
     château, 5 pour le thème.
   - Tout le monde doit utiliser le même code de cave.
   - L’organisateur peut saisir la **liste des invités** : chacun choisit son prénom en
-    entrant dans la dégustation aveugle, et le prénom disparaît de la liste des autres.
+    entrant dans la session, et le prénom disparaît de la liste des autres.
     L’organisateur peut libérer un prénom pris par erreur.
-  - Une dégustation aveugle peut avoir son **mot de passe** (par exemple `3MARR`), demandé à l’entrée.
+  - Une session peut avoir son **mot de passe** (par exemple `3MARR`), demandé à l’entrée.
   - **Nez et bouche, façon fiche WSET** : les arômes sont rangés en trois couches (primaires
     pour le raisin, secondaires pour la vinification, tertiaires pour le temps) et 20
     familles. Toucher une famille ouvre ses sous-dimensions, avec un conseil pour la
@@ -50,7 +50,7 @@ On peut l’ajouter à l’écran d’accueil. Elle marche hors ligne.
   - Le **thème** ne se propose qu’une fois toutes les bouteilles dégustées.
   - À la clôture, le **classement** s’affiche, avec gestion des ex aequo. Toucher un
     participant ouvre le **détail de ses points**, bouteille par bouteille.
-  - Une fois dans la dégustation aveugle, on entre dans **l’Arène**, un mode de jeu avec son propre
+  - Une fois dans la session, on entre dans **l’Arène**, un mode de jeu avec son propre
     univers (nuit de cave, néons, gros boutons en relief). Le lobby montre la
     progression en anneau, l’XP, la série, les joueurs et les bouteilles comme des niveaux.
     On joue chaque bouteille en quiz, une question par écran : couleur, nez, bouche, note,
