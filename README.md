@@ -39,8 +39,14 @@ On peut l’ajouter à l’écran d’accueil. Elle marche hors ligne.
     entrant dans la dégustation aveugle, et le prénom disparaît de la liste des autres.
     L’organisateur peut libérer un prénom pris par erreur.
   - Une dégustation aveugle peut avoir son **mot de passe** (par exemple `3MARR`), demandé à l’entrée.
-  - Au nez et en bouche : toucher une famille la choisit, la **double-toucher** ouvre ses
-    sous-catégories, avec recherche et intensité.
+  - **Nez et bouche, façon fiche WSET** : les arômes sont rangés en trois couches (primaires
+    pour le raisin, secondaires pour la vinification, tertiaires pour le temps) et 20
+    familles. Toucher une famille ouvre ses sous-dimensions, avec un conseil pour la
+    reconnaître, les vins où on la trouve, une fiche pour les arômes clés (pierre à fusil,
+    hydrocarbure, poivre noir…) et une intensité. En bouche, on retrouve ce qu’on a senti
+    au nez d’un toucher.
+  - **Structure en bouche** : sucre, acidité, tanins, alcool, corps, intensité, finale, sur
+    des jauges graduées. Un « ? » explique comment sentir chaque critère.
   - Le **thème** ne se propose qu’une fois toutes les bouteilles dégustées.
   - À la clôture, le **classement** s’affiche, avec gestion des ex aequo. Toucher un
     participant ouvre le **détail de ses points**, bouteille par bouteille.

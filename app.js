@@ -429,8 +429,8 @@ function view(){
   var kvs = kv.filter(function(r){ return r[1]; });
   if (kvs.length) h += '<div class="sec"><span class="lbl">Identité'+(d.mode && d.mode !== "normal" ? ' · '+MODES[d.mode].short.toLowerCase() : '')+'</span><dl class="kv">'+kvs.map(function(r){ return '<dt>'+r[0]+'</dt><dd>'+esc(r[1])+'</dd>'; }).join("")+'</dl></div>';
   h += '<div class="sec txt"><span class="lbl">L’œil</span>'+(c ? '<p><span class="swatch" style="background:'+c[1]+'"></span><b>'+esc(c[0])+'</b> · intensité '+T_POWER[(d.intensite || 3) - 1].toLowerCase()+'</p>' : '<p class="muted">–</p>')+((d.aspect || []).length ? '<p>'+esc(d.aspect.join(", "))+'</p>' : '')+'</div>';
-  h += '<div class="sec txt"><span class="lbl">Le nez</span>'+(famText(d.aromes, T_AROMES) || '<p class="muted">–</p>')+'</div>';
-  h += '<div class="sec txt"><span class="lbl">La bouche</span>'+(famText(d.saveurs, T_SAVEURS) || '<p class="muted">–</p>')+'</div>';
+  h += '<div class="sec txt"><span class="lbl">Le nez</span>'+(famText(d.aromes, T_AROMES.concat(W_FAM_ARR)) || '<p class="muted">–</p>')+'</div>';
+  h += '<div class="sec txt"><span class="lbl">La bouche</span>'+(famText(d.saveurs, T_SAVEURS.concat(W_FAM_ARR))+wStructText(d) || '<p class="muted">–</p>')+'</div>';
   var st = T_STRUCT.filter(function(s){ return d.structure && d.structure[s[0]]; });
   if (st.length) h += '<div class="sec"><span class="lbl">Structure</span><div class="bars">'+st.map(function(s){ var v = d.structure[s[0]];
     return '<div><span>'+s[1]+'</span><i><b style="width:'+(v * 20)+'%"></b></i><em>'+v+'/5</em></div>'; }).join("")+'</div></div>';
@@ -1020,11 +1020,161 @@ function pickScreen(s){
 }
 
 /* ---------- La partie : une question par écran ---------- */
+/* ---------- Lexique de dégustation, d’après la méthode systématique du WSET ----------
+   Trois couches d’arômes : primaires (le raisin), secondaires (la vinification), tertiaires (le temps).
+   Chaque famille dit comment la reconnaître et où on la rencontre ; certains descripteurs ont leur fiche. */
+var W_LAYERS = [
+  ["p","🍇","Primaires","Ce que donne le raisin lui-même : fruits, fleurs, herbes, épices."],
+  ["s","🛢️","Secondaires","Ce qu’apporte la vinification : levures, fermentation malolactique, fût de chêne."],
+  ["t","⏳","Tertiaires","Ce qu’apporte le temps : oxydation et vieillissement en bouteille."]
+];
+var W_CL = [
+  {k:"w_floral", ic:"🌸", lb:"Floral", l:"p", d:["Acacia","Fleur d’oranger","Chèvrefeuille","Rose","Violette","Sureau","Tilleul","Lavande"],
+    tip:"Un bouquet frais et parfumé, souvent perçu dès la première inspiration.", typ:"Gewurztraminer, Muscat, Viognier, Riesling"},
+  {k:"w_vert", ic:"🍏", lb:"Fruits verts", l:"p", d:["Pomme verte","Pomme jaune","Poire","Groseille à maquereau","Raisin frais"],
+    tip:"Croquant, acidulé, comme une pomme pas tout à fait mûre.", typ:"Chablis, Muscadet, Riesling jeune"},
+  {k:"w_agrumes", ic:"🍋", lb:"Agrumes", l:"p", d:["Citron","Citron vert","Pamplemousse","Orange","Mandarine","Zeste"],
+    tip:"Vif et zesté : il réveille le nez comme un zeste qu’on presse.", typ:"Sauvignon, Riesling, Albariño"},
+  {k:"w_noyau", ic:"🍑", lb:"Fruits à noyau", l:"p", d:["Pêche blanche","Pêche jaune","Abricot","Nectarine"],
+    tip:"Charnu et juteux : le signe d’un raisin bien mûr.", typ:"Viognier, Chenin, Riesling mûr"},
+  {k:"w_tropical", ic:"🍍", lb:"Fruits exotiques", l:"p", d:["Ananas","Mangue","Fruit de la passion","Banane","Litchi","Melon"],
+    tip:"Doux et opulent : maturité poussée ou climat chaud.", typ:"Gewurztraminer, Sauvignon de Nouvelle-Zélande, Chardonnay du Nouveau Monde"},
+  {k:"w_rouges", ic:"🍒", lb:"Fruits rouges", l:"p", d:["Groseille","Framboise","Fraise","Cerise rouge","Canneberge"],
+    tip:"Frais et acidulé : la signature des rouges légers.", typ:"Pinot noir, Gamay, Grenache"},
+  {k:"w_noirs", ic:"🫐", lb:"Fruits noirs", l:"p", d:["Cassis","Mûre","Myrtille","Prune noire","Cerise noire"],
+    tip:"Plus profond et plus sombre que les fruits rouges.", typ:"Cabernet sauvignon, Syrah, Malbec, Merlot"},
+  {k:"w_cuits", ic:"🍯", lb:"Fruits secs et cuits", l:"p", d:["Figue","Pruneau","Raisin sec","Confiture","Fruits confits","Coing"],
+    tip:"Comme une compote ou des fruits secs : raisins très mûrs ou passerillés.", typ:"Amarone, Porto, vendanges tardives"},
+  {k:"w_herbace", ic:"🌿", lb:"Herbacé", l:"p", d:["Herbe coupée","Poivron vert","Feuille de tomate","Asperge","Bourgeon de cassis","Buis"],
+    tip:"Vert et végétal, comme une pelouse fraîchement tondue.", typ:"Sauvignon, Cabernet franc"},
+  {k:"w_herbes", ic:"🌱", lb:"Herbes aromatiques", l:"p", d:["Menthe","Eucalyptus","Fenouil","Thym","Garrigue","Thé"],
+    tip:"Des herbes de cuisine ou du maquis : plus sec que l’herbacé.", typ:"Rouges du Sud, Cabernet d’Australie"},
+  {k:"w_epices", ic:"🌶️", lb:"Épices du raisin", l:"p", d:["Poivre noir","Poivre blanc","Réglisse","Clou de girofle"],
+    tip:"Piquant au nez, sans bois : le raisin lui-même est épicé.", typ:"Syrah, Grüner Veltliner, Gewurztraminer"},
+  {k:"w_mineral", ic:"🪨", lb:"Minéral", l:"p", d:["Pierre à fusil","Silex","Pierre mouillée","Craie","Iodé","Laine mouillée"],
+    tip:"Pas un goût de caillou : une impression de fraîcheur, de pierre après la pluie.", typ:"Chablis, Sancerre, Riesling"},
+  {k:"w_levures", ic:"🍞", lb:"Levures", l:"s", d:["Brioche","Biscuit","Pain grillé","Mie de pain","Pâte à pain","Levure"],
+    tip:"L’élevage sur lies : le vin repose sur ses levures mortes.", typ:"Champagne, crémants, Muscadet sur lie"},
+  {k:"w_malo", ic:"🧈", lb:"Malolactique", l:"s", d:["Beurre","Crème","Yaourt","Fromage frais"],
+    tip:"Une fermentation qui adoucit l’acidité et donne un côté lacté.", typ:"Chardonnay de Bourgogne et du Nouveau Monde"},
+  {k:"w_bois", ic:"🪵", lb:"Fût de chêne", l:"s", d:["Vanille","Noix de coco","Clou de girofle","Muscade","Toasté","Fumé","Cèdre","Caramel","Chocolat","Café"],
+    tip:"Vanille et coco : souvent chêne américain. Toasté et épices douces : chêne français.", typ:"Rioja, Bordeaux, Chardonnay boisé"},
+  {k:"w_oxyd", ic:"🌰", lb:"Évolution oxydative", l:"t", d:["Amande","Noisette","Noix","Pâte d’amande","Caramel","Toffee"],
+    tip:"Le vin a été au contact de l’air, volontairement ou non.", typ:"Vin jaune, Xérès, vieux Porto tawny"},
+  {k:"w_fruitev", ic:"🍂", lb:"Fruit évolué", l:"t", d:["Abricot sec","Marmelade","Pomme cuite","Figue sèche","Pruneau"],
+    tip:"Le fruit frais devient sec ou confit avec les années.", typ:"Vins de garde, liquoreux"},
+  {k:"w_ageblanc", ic:"🛢️", lb:"Vieux blancs", l:"t", d:["Hydrocarbure","Miel","Cire","Foin","Champignon","Noisette grillée"],
+    tip:"Avec la bouteille, le fruit s’efface au profit de notes plus complexes.", typ:"Riesling âgé, Chenin, Sémillon"},
+  {k:"w_agerouge", ic:"🍄", lb:"Vieux rouges", l:"t", d:["Cuir","Sous-bois","Terre","Champignon","Tabac","Gibier","Feuilles mortes","Truffe"],
+    tip:"Les grands rouges âgés évoluent vers la forêt et le cuir.", typ:"Bourgogne, Bordeaux, Barolo âgés"},
+  {k:"w_defaut", ic:"⚠️", lb:"Défauts", l:"t", d:["Bouchonné","Vinaigre","Œuf pourri","Écurie","Pomme blette","Allumette"],
+    tip:"Quand un défaut écrase le fruit, le vin a un problème.", typ:"N’importe quel vin, malheureusement"}
+];
+var W_HINT = {
+  "Pierre à fusil":"Odeur de silex frotté ou d’allumette éteinte. Classique des Sauvignons de Pouilly-Fumé.",
+  "Hydrocarbure":"L’odeur de « pétrole » d’un Riesling qui a vieilli (molécule TDN). Recherchée par les amateurs.",
+  "Poivre noir":"La carte de visite de la Syrah, due à une molécule nommée rotundone.",
+  "Cassis":"Typique du Cabernet sauvignon, surtout à Bordeaux.",
+  "Litchi":"Le marqueur numéro un du Gewurztraminer.",
+  "Rose":"Gewurztraminer, Muscat, Nebbiolo.",
+  "Violette":"Souvent dans la Syrah, le Malbec et les Pinots noirs fins.",
+  "Pamplemousse":"Fréquent dans le Sauvignon et le Riesling.",
+  "Citron vert":"Signe d’un blanc vif de climat frais, comme le Riesling.",
+  "Bourgeon de cassis":"Note verte et piquante, très typique du Sauvignon de Loire.",
+  "Poivron vert":"Raisin un peu moins mûr : Cabernet franc ou Cabernet sauvignon.",
+  "Herbe coupée":"Le Sauvignon jeune par excellence.",
+  "Beurre":"Vient de la fermentation malolactique, typique des Chardonnays.",
+  "Vanille":"Vient presque toujours du fût de chêne neuf.",
+  "Noix de coco":"Indice d’un élevage en chêne américain.",
+  "Brioche":"Élevage sur lies : Champagne et crémants qui ont vieilli.",
+  "Pain grillé":"Fût bien chauffé ou long élevage sur lies.",
+  "Miel":"Liquoreux ou vieux blancs : Chenin, Sauternes.",
+  "Cire":"Note des Chenins de Loire qui ont quelques années.",
+  "Cuir":"Un rouge qui a évolué en bouteille.",
+  "Sous-bois":"Odeur de forêt humide : vieux Pinot noir, vieux Bordeaux.",
+  "Truffe":"Le graal des vieux Pinots noirs et du Barolo.",
+  "Fruit de la passion":"Typique du Sauvignon de Nouvelle-Zélande.",
+  "Pêche blanche":"Viognier, Riesling, Chardonnay frais.",
+  "Abricot":"Le Viognier de Condrieu en est l’emblème.",
+  "Coing":"Signature des Chenins de Loire.",
+  "Amande":"Évolution oxydative, ou noyau de cerise dans certains rouges italiens.",
+  "Noix":"Le marqueur du vin jaune du Jura.",
+  "Réglisse":"Rouges du Sud mûrs : Grenache, Syrah.",
+  "Fraise":"Gamay du Beaujolais, Grenache, rosés.",
+  "Framboise":"Pinot noir, Grenache.",
+  "Bouchonné":"Odeur de carton mouillé ou de cave humide qui écrase tout. Le vin est à changer.",
+  "Vinaigre":"Acidité volatile excessive : piqûre acétique.",
+  "Écurie":"Brettanomyces, une levure : discrète, elle ajoute de la complexité ; forte, c’est un défaut.",
+  "Œuf pourri":"Réduction : laisse le vin s’aérer, elle s’en va souvent.",
+  "Iodé":"Embruns, coquille d’huître : Muscadet, Chablis, Albariño.",
+  "Garrigue":"Thym, romarin, laurier : les rouges du Languedoc et de Provence.",
+  "Eucalyptus":"Cabernets d’Australie, parfois de Bordeaux.",
+  "Toasté":"Chêne bien chauffé à la fabrication du fût.",
+  "Fumé":"Fût très toasté, ou Syrah du nord du Rhône.",
+  "Tabac":"Rouges de garde : Bordeaux, Rioja.",
+  "Champignon":"Évolution : le vin a de l’âge."
+};
+var W_STRUCT = [
+  ["w_sucre","🍬","Sucre",["Sec","Demi-sec","Moelleux","Doux","Liquoreux"],"Le bout de la langue détecte le sucre. Un vin sec n’en laisse aucune impression, un liquoreux nappe la bouche."],
+  ["w_acid","🍋","Acidité",["Faible","Moyenne−","Moyenne","Moyenne+","Élevée"],"Elle fait saliver : après avoir avalé, compte combien de temps ta bouche reste humide."],
+  ["w_tanin","🫖","Tanins",["Faibles","Moyens−","Moyens","Moyens+","Élevés"],"Ils assèchent les gencives et le dessus de la langue, comme un thé noir trop infusé. Surtout dans les rouges."],
+  ["w_alcool","🔥","Alcool",["Faible","Moyen","Élevé"],"Une chaleur dans la gorge. Au-delà de 14 %, elle se sent nettement."],
+  ["w_corps","🥛","Corps",["Léger","Moyen−","Moyen","Moyen+","Ample"],"Le poids du vin en bouche, comme la différence entre lait écrémé et lait entier."],
+  ["w_int","🎚️","Intensité des saveurs",["Légère","Moyenne−","Moyenne","Moyenne+","Prononcée"],"La force des arômes une fois le vin en bouche."],
+  ["w_finale","⏱️","Finale",["Courte","Moyenne−","Moyenne","Moyenne+","Longue"],"Après avoir avalé ou craché, compte les secondes : moins de 5, c’est court ; plus de 15, c’est long."]
+];
+var W_NOSE_INT = ["Légère","Moyenne−","Moyenne","Moyenne+","Prononcée"];
+var W_FAM_ARR = W_CL.map(function(c){ return [c.k, c.ic, c.lb, c.d]; });
+function wFind(k){ return W_CL.filter(function(c){ return c.k === k; })[0] || null; }
+
+/* Écrans du nez et de la bouche : couches, puis familles */
+function wClusters(d, key){
+  var g = V.g, layer = g.layer || "p", o = d[key] || {}, L = W_LAYERS.filter(function(x){ return x[0] === layer; })[0];
+  var h = '<div class="layers" role="tablist">'+W_LAYERS.map(function(x){ var n = W_CL.filter(function(c){ return c.l === x[0] && o[c.k]; }).length;
+    return '<button type="button" role="tab" class="ly'+(x[0] === layer ? ' on' : '')+'" data-a="glayer" data-v="'+x[0]+'" aria-selected="'+(x[0] === layer)+'"><span>'+x[1]+'</span>'+x[2]+(n ? '<i>'+n+'</i>' : '')+'</button>'; }).join("")+'</div>';
+  h += '<p class="layer-tip">'+L[3]+'</p><div class="cl-grid">'+W_CL.filter(function(c){ return c.l === layer; }).map(function(c){ var s = o[c.k];
+    return '<button type="button" class="cl'+(s ? ' on' : '')+'" data-a="gcl" data-k="'+key+'" data-f="'+c.k+'"><span class="cl-ic">'+c.ic+'</span><b>'+esc(c.lb)+'</b>'+
+      '<small>'+(s && s.sub && s.sub.length ? esc(s.sub.join(", ")) : esc(c.d.slice(0, 3).join(", "))+'…')+'</small>'+(s ? '<i class="cl-ok">✓</i>' : '')+'</button>'; }).join("")+'</div>';
+  var picked = W_CL.filter(function(c){ return o[c.k]; });
+  if (picked.length) h += '<div class="picked">'+picked.map(function(c){ var s = o[c.k];
+    return '<span>'+c.ic+' '+esc(c.lb)+(s.sub && s.sub.length ? ' · '+esc(s.sub.join(", ")) : '')+'</span>'; }).join("")+'</div>';
+  return h;
+}
+/* Jauge : barres de hauteur croissante, extrêmes aux bords, valeur choisie en clair */
+function gauge(levels, v, act, key){
+  return '<div class="gauge" role="radiogroup">'+levels.map(function(x, k){
+    return '<button type="button" role="radio" aria-checked="'+(v === k + 1)+'" aria-label="'+esc(x)+'" class="'+(v >= k + 1 ? 'fill' : '')+(v === k + 1 ? ' on' : '')+'" style="--h:'+((k + 1) / levels.length).toFixed(2)+'" data-a="'+act+'"'+(key ? ' data-k="'+key+'"' : '')+' data-v="'+(k + 1)+'"><i></i></button>'; }).join("")+'</div>'+
+    '<div class="g-ends"><span>'+esc(levels[0])+'</span><span>'+esc(levels[levels.length - 1])+'</span></div>';
+}
+function wNose(d){
+  var h = '<div class="seg-card"><div class="seg-hd"><span>👃</span><b>Intensité du nez</b><em class="g-val">'+(d.nezInt ? esc(W_NOSE_INT[d.nezInt - 1]) : '–')+'</em></div>'+gauge(W_NOSE_INT, d.nezInt || 0, "gnint")+'</div>';
+  return h + wClusters(d, "aromes");
+}
+function wMouth(d){
+  var nose = W_CL.filter(function(c){ return (d.aromes || {})[c.k]; }), h = '';
+  if (nose.length) h += '<div class="echo"><span class="seg-lb">Retrouvé du nez ?</span><div class="echo-c">'+nose.map(function(c){ var on = !!(d.saveurs || {})[c.k];
+    return '<button type="button" class="cg'+(on ? ' on' : '')+'" data-a="gcopy" data-f="'+c.k+'">'+c.ic+' '+esc(c.lb)+'</button>'; }).join("")+'</div></div>';
+  return h + wClusters(d, "saveurs");
+}
+function wStructure(d){
+  var st = d.structure || {}, tip = V.g.tip;
+  return '<p class="q-sub">Une échelle par critère, comme sur une fiche du WSET. Touche « ? » pour apprendre à le sentir.</p>'+W_STRUCT.map(function(x){ var v = st[x[0]] || 0;
+    return '<div class="seg-card"><div class="seg-hd"><span>'+x[1]+'</span><b>'+x[2]+'</b><em class="g-val">'+(v ? esc(x[3][v - 1]) : '–')+'</em><button type="button" class="tipb'+(tip === x[0] ? ' on' : '')+'" data-a="gtip" data-v="'+x[0]+'" aria-label="Comment sentir : '+esc(x[2])+'">?</button></div>'+
+      (tip === x[0] ? '<p class="tipx">'+esc(x[4])+'</p>' : '')+gauge(x[3], v, "gst5", x[0])+'</div>';
+  }).join("");
+}
+/* Pour la fiche : la structure WSET en mots */
+function wStructText(d){
+  var st = d.structure || {}, rows = W_STRUCT.filter(function(x){ return st[x[0]]; });
+  return rows.length ? rows.map(function(x){ return '<p><b>'+x[1]+' '+esc(x[2])+'</b> '+esc(x[3][st[x[0]] - 1] || "")+'</p>'; }).join("") : '';
+}
+
 var G_STEPS = [
   ["couleur","Question 1","De quelle couleur est-il ?"],
   ["nez","Question 2","Qu’est-ce que tu sens ?"],
-  ["bouche","Question 3","Et en bouche ?"],
-  ["note","Question 4","Ta note"],
+  ["bouche","Question 3","Qu’est-ce que tu goûtes ?"],
+  ["structure","Question 4","Sa structure en bouche"],
+  ["note","Question 5","Ta note"],
   ["cepages","Pronostic 1","Quel cépage ?"],
   ["region","Pronostic 2","Quelle région ?"],
   ["chateau","Pronostic 3","Quel château ?"]
@@ -1033,7 +1183,7 @@ function gStart(n){
   var me = myEntry(V.sid, n), s = S.t[V.sid];
   var d = me ? JSON.parse(JSON.stringify(me)) : {mode:"aveugle", sessionId:V.sid, bottleN:n, sessionName:s.name, author:who(V.sid), date:s.date || today(), aromes:{}, saveurs:{}, structure:{}, guess:{cepages:[], region:"", chateau:""}};
   d.guess = guessOf(d);
-  V.g = {n:n, step:0, d:d, dir:"in", q:""};
+  V.g = {n:n, step:0, d:d, dir:"in", q:"", layer:"p", tip:""};
   V.screen = "play"; render(); window.scrollTo(0, 0);
 }
 function play(){
@@ -1052,15 +1202,9 @@ function qBody(id, d){
     return '<div class="q-glass"><div class="wave">'+glass(null, c ? c[1] : "#3a2430")+'</div><p class="q-pick">'+(c ? esc(c[0]) : 'Touche une teinte')+'</p></div>'+
       '<div class="sw-grid">'+T_BLIND.map(function(x, k){ return '<button type="button" class="swb'+(c && c[0] === x[0] ? ' on' : '')+'" style="--c:'+x[1]+'" data-a="gcol" data-i="'+k+'" aria-label="'+esc(x[0])+'"></button>'; }).join("")+'</div>';
   }
-  if (id === "nez" || id === "bouche") {
-    var key = id === "nez" ? "aromes" : "saveurs", lst = id === "nez" ? T_AROMES : T_SAVEURS.slice(0, 5).concat(T_AROMES.filter(function(f){ return ["fruite","boise","epice","mineral"].indexOf(f[0]) >= 0; }));
-    var h = '<p class="q-sub">Touche une famille pour la choisir, <b>double-touche</b> pour préciser.</p><div class="chips-g">'+lst.map(function(f){ var c = (d[key] || {})[f[0]], ns = c && c.sub ? c.sub.length : 0;
-      return '<button type="button" class="cg'+(c ? ' on' : '')+'" data-a="gfam" data-k="'+key+'" data-f="'+f[0]+'"><span>'+f[1]+'</span>'+esc(f[2])+(ns ? '<i class="cg-n">'+ns+'</i>' : '')+'</button>'; }).join("")+'</div>'+
-      gSubsSummary(d[key], lst);
-    if (id === "bouche") h += '<div class="q-sliders">'+[["acidite","Acidité","🫧","🍋"],["corps","Corps","🪶","🏋️"],["longueur","Longueur","⏱️","♾️"]].map(function(x){ var v = (d.structure || {})[x[0]] || 3;
-      return '<label class="qs"><span>'+x[1]+'</span><i>'+x[2]+'</i><input type="range" min="1" max="5" value="'+v+'" data-gst="'+x[0]+'"><i>'+x[3]+'</i></label>'; }).join("")+'</div>';
-    return h;
-  }
+  if (id === "nez") return wNose(d);
+  if (id === "bouche") return wMouth(d);
+  if (id === "structure") return wStructure(d);
   if (id === "note") {
     var sc = d.score;
     return '<div class="q-score" style="--s:'+gcol(sc)+'"><span class="face" id="gface">'+face(sc)+'</span><b id="gsc">'+(sc ? fmt(sc) : '–')+'</b><small>/20</small></div>'+
@@ -1091,19 +1235,25 @@ function gSubsSummary(o, lst){
   return parts.length ? '<p class="q-subs">'+esc(parts.join(" · "))+'</p>' : '';
 }
 function gSubOpen(key, f){
-  var lst = key === "aromes" ? T_AROMES : T_SAVEURS, fam = lst.filter(function(x){ return x[0] === f; })[0], cur = (V.g.d[key] || {})[f] || {sub:[], i:6};
-  V.gs = {key:key, f:f, fam:fam, sub:(cur.sub || []).slice(), i:cur.i != null ? cur.i : 6, q:""};
+  var c = wFind(f), lst = key === "aromes" ? T_AROMES : T_SAVEURS, old = lst.filter(function(x){ return x[0] === f; })[0];
+  var fam = c ? [c.k, c.ic, c.lb, c.d] : old, cur = (V.g.d[key] || {})[f] || {sub:[], i:6};
+  V.gs = {key:key, f:f, fam:fam, c:c, sub:(cur.sub || []).slice(), i:cur.i != null ? cur.i : 6, q:"", last:""};
   gSubRender();
 }
 function gSubRender(){
-  var sh = V.gs, fam = sh.fam, q = norm(sh.q), all = fam[3].concat(T_MORE[fam[0]] || []), lst = q ? all.filter(function(a){ return norm(a).indexOf(q) >= 0; }) : fam[3].concat((T_MORE[fam[0]] || []).slice(0, 8));
+  var sh = V.gs, fam = sh.fam, c = sh.c, q = norm(sh.q), extra = (T_MORE[fam[0]] || []);
+  var all = fam[3].concat(extra), lst = q ? all.filter(function(a){ return norm(a).indexOf(q) >= 0; }) : fam[3].slice();
   sh.sub.forEach(function(a){ if (lst.indexOf(a) < 0) lst.push(a); });
+  var lv = sh.i <= 4 ? 1 : sh.i <= 7 ? 2 : 3, hint = sh.last && W_HINT[sh.last];
   var el = $("gsheet"); if (!el) { el = document.createElement("div"); el.id = "gsheet"; el.className = "gs-back"; document.body.appendChild(el); }
-  el.innerHTML = '<div class="gs" role="dialog" aria-modal="true" aria-label="'+esc(fam[2])+'"><div class="gs-h"><b>'+fam[1]+' '+esc(fam[2])+'</b><button type="button" class="ar-ic" data-a="gsubno" aria-label="Fermer">✕</button></div>'+
-    '<label class="qs gs-i"><span>Intensité</span><i>🌫️</i><input type="range" id="gsi" min="1" max="10" value="'+sh.i+'"><i>💥</i></label>'+
-    '<label class="q-search"><span aria-hidden="true">🔍</span><input id="gsq" value="'+esc(sh.q)+'" placeholder="Chercher ou ajouter" autocomplete="off"></label>'+
-    '<div class="chips-g gs-c">'+lst.map(function(a){ return '<button type="button" class="cg'+(sh.sub.indexOf(a) >= 0 ? ' on' : '')+'" data-a="gsub" data-v="'+esc(a)+'">'+esc(a)+'</button>'; }).join("")+
+  el.innerHTML = '<div class="gs" role="dialog" aria-modal="true" aria-label="'+esc(fam[2])+'"><div class="gs-h"><span class="gs-ic">'+fam[1]+'</span><b>'+esc(fam[2])+'</b>'+
+    (c ? '<em class="gs-ly">'+W_LAYERS.filter(function(x){ return x[0] === c.l; })[0][2]+'</em>' : '')+'<button type="button" class="ar-ic" data-a="gsubno" aria-label="Fermer">✕</button></div>'+
+    (c ? '<div class="learn"><p>💡 '+esc(c.tip)+'</p><p class="typ"><span>On le trouve dans</span> '+esc(c.typ)+'</p></div>' : '')+
+    '<span class="seg-lb">Intensité</span><div class="seg s3 gs-seg">'+["Discret","Moyen","Marqué"].map(function(x, k){ return '<button type="button" class="'+(lv === k + 1 ? 'on' : '')+'" data-a="gsi3" data-v="'+[3, 6, 9][k]+'">'+x+'</button>'; }).join("")+'</div>'+
+    '<span class="seg-lb">Ce que tu reconnais</span><div class="chips-g gs-c">'+lst.map(function(a){ return '<button type="button" class="cg'+(sh.sub.indexOf(a) >= 0 ? ' on' : '')+(W_HINT[a] ? ' has-h' : '')+'" data-a="gsub" data-v="'+esc(a)+'">'+esc(a)+'</button>'; }).join("")+
     (q && !all.some(function(a){ return norm(a) === q; }) ? '<button type="button" class="cg add" data-a="gsub" data-v="'+esc(trim(sh.q))+'">＋ '+esc(trim(sh.q))+'</button>' : '')+'</div>'+
+    (hint ? '<p class="hint"><b>🔎 '+esc(sh.last)+'</b> '+esc(hint)+'</p>' : '<p class="hint dim">Touche un arôme marqué d’un point pour apprendre à le reconnaître.</p>')+
+    '<label class="q-search"><span aria-hidden="true">🔍</span><input id="gsq" value="'+esc(sh.q)+'" placeholder="Autre arôme ?" autocomplete="off"></label>'+
     '<div class="gs-f"><button type="button" class="ar-btn ghost" data-a="gsubno">Annuler</button><button type="button" class="ar-btn" data-a="gsubok">Valider</button></div></div>';
   var qi = $("gsq"); if (qi && sh.q) { qi.focus(); qi.setSelectionRange(sh.q.length, sh.q.length); }
 }
@@ -1231,7 +1381,14 @@ document.addEventListener("click", function(e){
     if (lt && lt.f === f && now - lt.t < 400) { if (!o[f]) o[f] = {sub:[], i:6}; V.lastTap = null; render(); gSubOpen(k, f); return; }   /* double-toucher */
     if (o[f]) delete o[f]; else o[f] = {sub:[], i:6}; tap(b); render();
   }
-  else if (a === "gsub") { var sv = b.getAttribute("data-v"), sh = V.gs, si = sh.sub.indexOf(sv); if (si >= 0) sh.sub.splice(si, 1); else sh.sub.push(sv); if (b.classList.contains("add")) sh.q = ""; gSubRender(); }
+  else if (a === "gsub") { var sv = b.getAttribute("data-v"), sh = V.gs, si = sh.sub.indexOf(sv); if (si >= 0) sh.sub.splice(si, 1); else { sh.sub.push(sv); sh.last = sv; } if (b.classList.contains("add")) sh.q = ""; tap(b); gSubRender(); }
+  else if (a === "gsi3") { V.gs.i = parseInt(b.getAttribute("data-v"), 10); gSubRender(); }
+  else if (a === "glayer") { g.layer = b.getAttribute("data-v"); render(); }
+  else if (a === "gcl") gSubOpen(b.getAttribute("data-k"), b.getAttribute("data-f"));
+  else if (a === "gnint") { var ni = parseInt(b.getAttribute("data-v"), 10); g.d.nezInt = g.d.nezInt === ni ? 0 : ni; tap(b); render(); }
+  else if (a === "gcopy") { var cf = b.getAttribute("data-f"), sv2 = g.d.saveurs = g.d.saveurs || {}; if (sv2[cf]) delete sv2[cf]; else sv2[cf] = JSON.parse(JSON.stringify(g.d.aromes[cf])); tap(b); render(); }
+  else if (a === "gtip") { var tk = b.getAttribute("data-v"); g.tip = g.tip === tk ? "" : tk; render(); }
+  else if (a === "gst5") { var sk = b.getAttribute("data-k"), sv3 = parseInt(b.getAttribute("data-v"), 10); g.d.structure = g.d.structure || {}; g.d.structure[sk] = g.d.structure[sk] === sv3 ? 0 : sv3; tap(b); render(); }
   else if (a === "gsubok") { var gg = V.g.d[V.gs.key] = V.g.d[V.gs.key] || {}; gg[V.gs.f] = {sub:V.gs.sub, i:V.gs.i}; gSubClose(); render(); }
   else if (a === "gsubno") gSubClose();
   else if (a === "claim") {
