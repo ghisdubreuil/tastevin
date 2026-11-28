@@ -492,6 +492,30 @@ function welcome(){
     '</div><div class="row" style="margin-top:.6rem"><button class="btn pri block" type="submit">Commencer</button></div></form></div>';
 }
 var SCREENS = {home:home, wiz:wiz, view:view, stats:stats, settings:settings, welcome:welcome, mode:modePick};
+/* Mise à jour fine du DOM : compare l’ancien et le nouveau contenu nœud par nœud */
+function morphHTML(el, html){ var t = document.createElement("template"); t.innerHTML = html; morphChildren(el, t.content); }
+function morphChildren(from, to){
+  var a = from.childNodes, b = to.childNodes, i;
+  for (i = 0; i < b.length; i++) {
+    var nb = b[i], na = a[i];
+    if (!na) { from.appendChild(nb.cloneNode(true)); continue; }
+    if (na.nodeType !== nb.nodeType || na.nodeName !== nb.nodeName || (na.nodeType === 1 && na.id !== nb.id)) { from.replaceChild(nb.cloneNode(true), na); continue; }
+    if (na.nodeType !== 1) { if (na.nodeValue !== nb.nodeValue) na.nodeValue = nb.nodeValue; continue; }
+    morphAttrs(na, nb); morphChildren(na, nb);
+  }
+  while (a.length > b.length) from.removeChild(from.lastChild);
+}
+function morphAttrs(x, y){
+  var i, at;
+  for (i = x.attributes.length - 1; i >= 0; i--) { at = x.attributes[i].name; if (!y.hasAttribute(at)) x.removeAttribute(at); }
+  for (i = 0; i < y.attributes.length; i++) { at = y.attributes[i]; if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value); }
+  if (x.nodeName === "INPUT") {
+    if (x.type === "checkbox" || x.type === "radio") x.checked = y.hasAttribute("checked");
+    else if (x !== document.activeElement && x.value !== (y.getAttribute("value") || "")) x.value = y.getAttribute("value") || "";
+  }
+  else if (x.nodeName === "TEXTAREA" && x !== document.activeElement && x.value !== y.textContent) x.value = y.textContent;
+  else if (x.nodeName === "DETAILS") x.open = y.hasAttribute("open");
+}
 function render(){
   document.documentElement.classList.toggle("wiz", V.screen === "wiz" || V.screen === "welcome");
   document.documentElement.classList.toggle("in-wiz", V.screen === "wiz");
@@ -500,7 +524,9 @@ function render(){
   document.documentElement.classList.toggle("arena", V.screen === "session" || V.screen === "play");
   document.documentElement.classList.toggle("still", key === V.lastKey);
   V.lastKey = key;
-  $("app").innerHTML = (SCREENS[V.screen] || home)();
+  var html = (SCREENS[V.screen] || home)();
+  /* Même écran : on ne touche qu’à ce qui a changé (pas de saut, le défilement et la saisie restent) ; nouvel écran : on reconstruit */
+  if (document.documentElement.classList.contains("still")) morphHTML($("app"), html); else $("app").innerHTML = html;
   if (V.screen === "session" && !document.documentElement.classList.contains("still")) countUp();
   Array.prototype.forEach.call(document.querySelectorAll("#nav [data-go]"), function(b){
     var g = b.getAttribute("data-go"), on = g === V.screen || (g === "home" && V.screen === "view") || (g === "sessions" && ["session","sedit","sbottle"].indexOf(V.screen) >= 0);
@@ -1246,7 +1272,8 @@ function gSubRender(){
   sh.sub.forEach(function(a){ if (lst.indexOf(a) < 0) lst.push(a); });
   var lv = sh.i <= 4 ? 1 : sh.i <= 7 ? 2 : 3, hint = sh.last && W_HINT[sh.last];
   var el = $("gsheet"); if (!el) { el = document.createElement("div"); el.id = "gsheet"; el.className = "gs-back"; document.body.appendChild(el); }
-  el.innerHTML = '<div class="gs" role="dialog" aria-modal="true" aria-label="'+esc(fam[2])+'"><div class="gs-h"><span class="gs-ic">'+fam[1]+'</span><b>'+esc(fam[2])+'</b>'+
+  var gsNew = !el.firstChild;
+  var gsHtml = '<div class="gs" role="dialog" aria-modal="true" aria-label="'+esc(fam[2])+'"><div class="gs-h"><span class="gs-ic">'+fam[1]+'</span><b>'+esc(fam[2])+'</b>'+
     (c ? '<em class="gs-ly">'+W_LAYERS.filter(function(x){ return x[0] === c.l; })[0][2]+'</em>' : '')+'<button type="button" class="ar-ic" data-a="gsubno" aria-label="Fermer">✕</button></div>'+
     (c ? '<div class="learn"><p>💡 '+esc(c.tip)+'</p><p class="typ"><span>On le trouve dans</span> '+esc(c.typ)+'</p></div>' : '')+
     '<span class="seg-lb">Intensité</span><div class="seg s3 gs-seg">'+["Discret","Moyen","Marqué"].map(function(x, k){ return '<button type="button" class="'+(lv === k + 1 ? 'on' : '')+'" data-a="gsi3" data-v="'+[3, 6, 9][k]+'">'+x+'</button>'; }).join("")+'</div>'+
@@ -1255,6 +1282,7 @@ function gSubRender(){
     (hint ? '<p class="hint"><b>🔎 '+esc(sh.last)+'</b> '+esc(hint)+'</p>' : '<p class="hint dim">Touche un arôme marqué d’un point pour apprendre à le reconnaître.</p>')+
     '<label class="q-search"><span aria-hidden="true">🔍</span><input id="gsq" value="'+esc(sh.q)+'" placeholder="Autre arôme ?" autocomplete="off"></label>'+
     '<div class="gs-f"><button type="button" class="ar-btn ghost" data-a="gsubno">Annuler</button><button type="button" class="ar-btn" data-a="gsubok">Valider</button></div></div>';
+  if (gsNew) el.innerHTML = gsHtml; else morphHTML(el, gsHtml);
   var qi = $("gsq"); if (qi && sh.q) { qi.focus(); qi.setSelectionRange(sh.q.length, sh.q.length); }
 }
 function gSubClose(){ var el = $("gsheet"); if (el) el.remove(); V.gs = null; }
