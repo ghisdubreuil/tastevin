@@ -736,3 +736,8 @@ html.still .cg.on{animation:none}
 .hint{animation:none!important;min-height:4.6em;display:flex;flex-direction:column;justify-content:center}
 .hint.dim{min-height:4.6em}
 .tipx{animation:fadeIn .2s both}
+/* « Honnêtement, j’en ai aucune idée » */
+.noidea{display:flex;align-items:center;justify-content:center;gap:.4rem;width:100%;min-height:3rem;margin:0 0 .9rem;padding:.4rem 1rem;border-radius:1rem;border:2px dashed var(--ar-line);background:none;color:var(--ar-mute);font:800 .95rem var(--ar-font);transition:background .15s,color .15s,border-color .15s}
+.noidea.on{border-style:solid;border-color:var(--violet);background:rgba(139,124,255,.18);color:#D9D3FF}
+.q-pm .ar-btn{flex:none;white-space:nowrap}
+.q-pm #glbl{flex:1;min-width:0;text-align:center;line-height:1.3}

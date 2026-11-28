@@ -128,7 +128,7 @@ var T_GRAPES = ["Chardonnay","Pinot noir","Riesling","Gewurztraminer","Pinot gri
 
 function col(s){ return s == null ? "var(--muted)" : s >= 16 ? "var(--good)" : s >= 13 ? "var(--accent)" : s >= 10 ? "var(--warn)" : "var(--muted)"; }
 function fmt(s){ return s == null || s === "" ? "–" : (Math.round(s * 10) / 10).toString().replace(".", ","); }
-function lbl(s){ return s < 8 ? "À oublier" : s < 11 ? "Bof" : s < 13 ? "Correct" : s < 15 ? "Bon" : s < 17 ? "Très bon" : s < 19 ? "Superbe" : "Légendaire"; }
+function lbl(s){ return s <= 1 ? "C’est Jeff qui a apporté la bouteille ?" : s < 8 ? "À oublier" : s < 11 ? "Bof" : s < 13 ? "Correct" : s < 15 ? "Bon" : s < 17 ? "Très bon" : s < 19 ? "Superbe" : "Légendaire"; }
 function guessOf(d){ var g = d.guess || {}; return {cepages:g.cepages || (g.cepage ? [g.cepage] : []), region:g.region || "", chateau:g.chateau || ""}; }
 function guessText(d){ var g = guessOf(d); return [g.cepages.join(", "), g.region, g.chateau].filter(Boolean).join(" · "); }
 function title(d){ if (d.sessionId && !d.nom) return (d.sessionName || "Dégustation aveugle")+" · bouteille "+d.bottleN; return d.nom || (d.mode === "aveugle" && !d.domName ? "Vin à l’aveugle" : d.famille || (T_TYPES[d.type] || {}).label || "Dégustation"); }
@@ -1253,6 +1253,7 @@ function qBody(id, d){
   }
   var sug = known("domName").slice(0, 12);
   return '<p class="q-sub">Facultatif, mais ça rapporte gros : 3 points.</p><label class="q-search"><span aria-hidden="true">🏰</span><input id="gchat" value="'+esc(d.guess.chateau)+'" placeholder="Château ou domaine" autocomplete="off"></label>'+
+    '<button type="button" class="noidea'+(V.g.noidea && !trim(d.guess.chateau) ? ' on' : '')+'" data-a="gnoidea">🤷 Honnêtement, j’en ai aucune idée</button>'+
     (sug.length ? '<div class="chips-g">'+sug.map(function(x){ return '<button type="button" class="cg'+(same(x, d.guess.chateau) ? ' on' : '')+'" data-a="gchat" data-v="'+esc(x)+'">'+esc(x)+'</button>'; }).join("")+'</div>' : '');
 }
 /* Fenêtre des sous-catégories (nez, bouche) */
@@ -1439,7 +1440,8 @@ document.addEventListener("click", function(e){
   else if (a === "gpm") gScore((g.d.score || 10) + parseFloat(b.getAttribute("data-d")));
   else if (a === "gcep") { var v = b.getAttribute("data-v"), arr = g.d.guess.cepages, i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); if (b.classList.contains("add")) g.q = ""; tap(b); render(); }
   else if (a === "greg") { var r = b.getAttribute("data-v"); g.d.guess.region = same(r, g.d.guess.region) ? "" : r; g.q = ""; tap(b); render(); }
-  else if (a === "gchat") { g.d.guess.chateau = b.getAttribute("data-v"); render(); }
+  else if (a === "gchat") { g.d.guess.chateau = b.getAttribute("data-v"); g.noidea = false; render(); }
+  else if (a === "gnoidea") { g.d.guess.chateau = ""; g.noidea = true; var gi = $("gchat"); if (gi) gi.value = ""; tap(b); render(); }
   else if (a === "rflip") { V.rv.open[b.getAttribute("data-n")] = true; b.classList.add("open"); if (navigator.vibrate) navigator.vibrate(15);
     if (sBottles(V.sid).every(function(x){ return V.rv.open[x.n]; })) setTimeout(render, 700); }
   else if (a === "rall") { sBottles(V.sid).forEach(function(x){ V.rv.open[x.n] = true; }); render(); }
@@ -1463,7 +1465,7 @@ document.addEventListener("input", function(e){
   if (t.id === "grange") gScore(parseFloat(t.value));
   else if (t.hasAttribute("data-gst")) { g.d.structure = g.d.structure || {}; g.d.structure[t.getAttribute("data-gst")] = parseInt(t.value, 10); }
   else if (t.id === "gq") { g.q = t.value; var pos = t.selectionStart; render(); var q = $("gq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }
-  else if (t.id === "gchat") g.d.guess.chateau = t.value;
+  else if (t.id === "gchat") { g.d.guess.chateau = t.value; if (g.noidea && trim(t.value)) { g.noidea = false; var nb = document.querySelector(".noidea"); if (nb) nb.classList.remove("on"); } }
 });
 
 /* ---------- Événements ---------- */
