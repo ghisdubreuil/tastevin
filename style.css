@@ -731,3 +731,8 @@ html.still .cg.on{animation:none}
 .gauge button.on i{box-shadow:0 0 0 3px rgba(75,227,166,.35);transform:scaleY(1.04)}
 .gauge button:active i{transform:scaleY(.94)}
 .g-ends{display:flex;justify-content:space-between;gap:.5rem;margin-top:.35rem;font-size:.72rem;font-weight:700;color:var(--ar-mute)}
+/* Fenêtre d’une famille : rien ne bouge quand on coche un arôme */
+.gs .cg.on,.gs .cg{animation:none!important}
+.hint{animation:none!important;min-height:4.6em;display:flex;flex-direction:column;justify-content:center}
+.hint.dim{min-height:4.6em}
+.tipx{animation:fadeIn .2s both}
