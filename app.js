@@ -131,7 +131,7 @@ function fmt(s){ return s == null || s === "" ? "–" : (Math.round(s * 10) / 10
 function lbl(s){ return s < 8 ? "À oublier" : s < 11 ? "Bof" : s < 13 ? "Correct" : s < 15 ? "Bon" : s < 17 ? "Très bon" : s < 19 ? "Superbe" : "Légendaire"; }
 function guessOf(d){ var g = d.guess || {}; return {cepages:g.cepages || (g.cepage ? [g.cepage] : []), region:g.region || "", chateau:g.chateau || ""}; }
 function guessText(d){ var g = guessOf(d); return [g.cepages.join(", "), g.region, g.chateau].filter(Boolean).join(" · "); }
-function title(d){ if (d.sessionId && !d.nom) return (d.sessionName || "Session")+" · bouteille "+d.bottleN; return d.nom || (d.mode === "aveugle" && !d.domName ? "Vin à l’aveugle" : d.famille || (T_TYPES[d.type] || {}).label || "Dégustation"); }
+function title(d){ if (d.sessionId && !d.nom) return (d.sessionName || "Dégustation aveugle")+" · bouteille "+d.bottleN; return d.nom || (d.mode === "aveugle" && !d.domName ? "Vin à l’aveugle" : d.famille || (T_TYPES[d.type] || {}).label || "Dégustation"); }
 var T_BLIND = [["Vert pâle","#E6EAB2"],["Jaune paille","#E8CF6E"],["Doré","#DDB84A"],["Ambré","#B57B2C"],["Pêche","#F4B092"],["Saumon","#EE9779"],["Rubis","#9B1B30"],["Grenat","#7A1F2B"],["Tuilé","#8F3E2A"],["Brun","#5A3420"]];
 function palette(d){ return !d.type ? T_BLIND : T_COLORS[d.type === "vin" ? "vin:" + d.famille : d.type] || T_COLORS["vin:Blanc"]; }
 function hexOf(d){ return d.couleur ? d.couleur.split("|")[1] : (((T_TYPES[d.type] || {}).fams || []).filter(function(f){ return f[0] === d.famille; })[0] || [])[1] || "var(--panel-2)"; }
@@ -378,7 +378,7 @@ function step(id){
 }
 function wiz(){
   var i = V.step, d = V.d, st = stepsOf(d), last = st.length - 1, m = MODES[d.mode] || MODES.normal, lock = d.mode === "normal" && !d.type;
-  var h = top(d.sessionId ? "Bouteille "+d.bottleN : d.id ? "Modifier" : m.label, (d.sessionId ? (d.sessionName || "Session")+" · " : "")+(st.length > 1 ? (i + 1)+'/'+st.length+' · '+st[i][1] : 'Un seul écran')+(d.type && d.mode !== "aveugle" ? ' · '+T_TYPES[d.type].label+(d.famille ? ' '+d.famille.toLowerCase() : '') : ''));
+  var h = top(d.sessionId ? "Bouteille "+d.bottleN : d.id ? "Modifier" : m.label, (d.sessionId ? (d.sessionName || "Dégustation aveugle")+" · " : "")+(st.length > 1 ? (i + 1)+'/'+st.length+' · '+st[i][1] : 'Un seul écran')+(d.type && d.mode !== "aveugle" ? ' · '+T_TYPES[d.type].label+(d.famille ? ' '+d.famille.toLowerCase() : '') : ''));
   if (st.length > 1) h += '<ol class="prog">'+st.map(function(s, k){
     return '<li><button type="button" data-a="go" data-i="'+k+'" class="'+(k === i ? 'on' : k < i ? 'done' : '')+'"'+(k > 0 && lock ? ' disabled' : '')+' aria-label="'+esc(s[1])+'"'+(k === i ? ' aria-current="step"' : '')+'><span>'+esc(s[1])+'</span></button></li>';
   }).join("")+'</ol>';
@@ -480,7 +480,7 @@ function settings(){
     '<label class="btn">Importer<input type="file" accept="application/json,.json" data-import hidden></label></div>'+
     '<p class="muted" style="font-size:.8rem;margin:.5rem 0 0">L’import accepte aussi l’export de Vinlo (dégustations avancées).</p></div>';
   h += '<div class="sec"><span class="lbl">Organisateur</span>'+(isOrg()
-    ? '<p style="margin-bottom:var(--s-xs)">Mode organisateur activé : tu peux créer des sessions et préparer les bouteilles.</p><button class="btn" type="button" data-a="orgoff">Désactiver</button>'
+    ? '<p style="margin-bottom:var(--s-xs)">Mode organisateur activé : tu peux créer des dégustations aveugles et préparer les bouteilles.</p><button class="btn" type="button" data-a="orgoff">Désactiver</button>'
     : '<form id="orgf" class="theme-f"><input class="inp" name="pass" type="password" autocomplete="off" placeholder="Mot de passe organisateur" aria-label="Mot de passe organisateur"><button class="btn" type="submit">Activer</button></form>')+'</div>';
   h += '<p class="muted" style="font-size:.8rem">Tastevin garde tout sur ce téléphone, même hors ligne. Avec un code de cave, les dégustations sont partagées et sauvegardées sur le serveur.</p>';
   return h;
@@ -742,14 +742,14 @@ function results(s){
 /* Écrans */
 function bottleName(b){ return [b.domName, b.nom, b.millesime].filter(Boolean).join(" · ") || "Identité à compléter"; }
 function sessionsScreen(){
-  var h = top("Sessions", isOrg() ? "Mode organisateur" : "Dégustations à l’aveugle en groupe");
+  var h = top("Dégustations aveugles", isOrg() ? "Mode organisateur" : "Dégustations à l’aveugle en groupe");
   if (!S.code) h += '<p class="sync">Pour jouer à plusieurs, tout le monde doit utiliser le même code de cave (Réglages).</p>';
-  if (isOrg()) h += '<button class="btn pri block" type="button" data-a="snew" style="margin-bottom:var(--s-s)">Créer une session</button>';
+  if (isOrg()) h += '<button class="btn pri block" type="button" data-a="snew" style="margin-bottom:var(--s-s)">Créer une dégustation aveugle</button>';
   var ss = sessions();
-  if (!ss.length) return h + '<p class="empty">Aucune session pour l’instant.'+(isOrg() ? '' : '<br>L’organisateur la crée, elle apparaîtra ici.')+'</p>';
+  if (!ss.length) return h + '<p class="empty">Aucune dégustation aveugle pour l’instant.'+(isOrg() ? '' : '<br>L’organisateur la crée, elle apparaîtra ici.')+'</p>';
   h += '<div class="list">'+ss.map(function(s){
     var n = sBottles(s.id).length, p = players(s.id).length;
-    return '<button class="card" type="button" data-a="sopen" data-id="'+esc(s.id)+'"><span class="th sess"><b>'+n+'</b></span><span class="ct"><b>'+esc(s.name || "Session")+'</b>'+
+    return '<button class="card" type="button" data-a="sopen" data-id="'+esc(s.id)+'"><span class="th sess"><b>'+n+'</b></span><span class="ct"><b>'+esc(s.name || "Dégustation aveugle")+'</b>'+
       '<small>'+esc(fdate(s.date))+' · '+n+' bouteille'+(n > 1 ? 's' : '')+' · '+p+' participant'+(p > 1 ? 's' : '')+'</small></span>'+
       '<span class="state '+(s.closed ? 'done' : 'live')+'">'+(s.closed ? 'Terminée' : 'En cours')+'</span></button>';
   }).join("")+'</div>';
@@ -757,7 +757,7 @@ function sessionsScreen(){
 }
 function sessionScreen(){
   var s = S.t[V.sid]; if (!s || s.deleted) { V.screen = "sessions"; return sessionsScreen(); }
-  var bs = sBottles(s.id), h = top(s.name || "Session", fdate(s.date)+' · '+(s.closed ? 'terminée' : 'en cours'), true);
+  var bs = sBottles(s.id), h = top(s.name || "Dégustation aveugle", fdate(s.date)+' · '+(s.closed ? 'terminée' : 'en cours'), true);
   if (isOrg()) h += '<div class="row" style="margin-bottom:var(--s-s)"><button class="btn" type="button" data-a="sedit">Préparer les bouteilles</button>'+
     (s.closed ? '<button class="btn" type="button" data-a="sreopen">Rouvrir</button>' : '<button class="btn pri" type="button" data-a="sclose">Déclarer la fin</button>')+'</div>';
   if (bs.length && !s.closed) {
@@ -799,7 +799,7 @@ function themeList(s){
     return '<li><b>'+esc(t.author)+'</b><span>'+esc(t.theme)+(ok ? ' <em class="hit">+'+PTS.theme+'</em>' : '')+'</span></li>'; }).join("")+'</ul>';
 }
 function resultsBlock(s){
-  var rs = results(s), bs = sBottles(s.id); if (!rs.length) return '<p class="empty">Session terminée, sans participant.</p>';
+  var rs = results(s), bs = sBottles(s.id); if (!rs.length) return '<p class="empty">Dégustation aveugle terminée, sans participant.</p>';
   var h = '<div class="sec podium"><span class="lbl">Résultats</span>'+(rs[0].pts > 0 ? '<p class="winner"><span aria-hidden="true">🏆</span> '+esc(rs[0].name)+' l’emporte avec '+rs[0].pts+' point'+(rs[0].pts > 1 ? 's' : '')+'</p>' : '')+
     '<ol class="rank">'+rs.map(function(r, k){ return '<li><span>'+(k < 3 ? ["🥇","🥈","🥉"][k]+' ' : (k + 1)+'. ')+esc(r.name)+'</span><b>'+r.pts+' pt'+(r.pts > 1 ? 's' : '')+'</b></li>'; }).join("")+'</ol>'+
     '<details class="adv" style="margin:var(--s-s) 0 0"><summary>Le détail des points</summary>'+bs.map(function(b){
@@ -812,12 +812,12 @@ function resultsBlock(s){
 }
 function sEditScreen(){
   var s = S.t[V.sid], bs = sBottles(s.id);
-  var h = top("Préparer la session", "Visible seulement par l’organisateur", true);
-  h += '<form id="sef" class="sec"><div class="grid">'+field("Nom de la session", input("name", s.name, 'type="text" required placeholder="Ex. Soirée Riesling"'), true)+
+  var h = top("Préparer la dégustation aveugle", "Visible seulement par l’organisateur", true);
+  h += '<form id="sef" class="sec"><div class="grid">'+field("Nom de la dégustation aveugle", input("name", s.name, 'type="text" required placeholder="Ex. Soirée Riesling"'), true)+
     field("Date", input("date", s.date || today(), 'type="date"'))+
     field("Thème réel (caché jusqu’à la fin)", input("theme", s.theme, 'type="text" placeholder="Ex. Grands crus d’Alsace"'), true)+
     field("Invités, un prénom par ligne", '<textarea class="inp" name="guests" rows="5" placeholder="Vivien&#10;Rémi&#10;Kevin">'+esc(guests(s).join("\n"))+'</textarea>', true)+
-    field("Mot de passe de la session"+(s.lock ? " (déjà défini, laisser vide pour le garder)" : " (facultatif)"), input("spass", "", 'type="text" autocomplete="off" autocapitalize="characters" placeholder="'+(s.lock ? '••••' : 'Ex. 3MARR')+'"'), true)+
+    field("Mot de passe de la dégustation aveugle"+(s.lock ? " (déjà défini, laisser vide pour le garder)" : " (facultatif)"), input("spass", "", 'type="text" autocomplete="off" autocapitalize="characters" placeholder="'+(s.lock ? '••••' : 'Ex. 3MARR')+'"'), true)+
     (s.lock ? '<label class="f wide"><span><input type="checkbox" name="nolock" value="1"> Retirer le mot de passe</span></label>' : '')+
     '</div><div class="row" style="margin-top:var(--s-s)"><button class="btn pri" type="submit">Enregistrer</button></div></form>';
   h += '<span class="lbl">Les bouteilles</span><div class="list">'+bs.map(function(b){ var ph = b.photoData || b.photo;
@@ -874,7 +874,7 @@ document.addEventListener("click", function(e){
   else if (a === "stile") {
     var s3 = S.t[V.sid], n = parseInt(b.getAttribute("data-n"), 10), me = myEntry(V.sid, n);
     if (me) { V.id = me.id; V.back = [{screen:"session"}]; V.screen = "view"; render(); window.scrollTo(0, 0); return; }
-    if (s3.closed) { toast("Session terminée"); return; }
+    if (s3.closed) { toast("Dégustation aveugle terminée"); return; }
     if (!S.me) { toast("Indique ton prénom dans Réglages"); return; }
     var d = newDraft("aveugle"); d.sessionId = V.sid; d.bottleN = n; d.sessionName = s3.name; startWiz(d); V.back = [{screen:"session"}];
   }
@@ -887,7 +887,7 @@ document.addEventListener("submit", function(e){
     var s = JSON.parse(JSON.stringify(S.t[V.sid])); s.name = trim(fd.get("name")); s.date = trim(fd.get("date")) || s.date; s.theme = trim(fd.get("theme"));
     var seen = {}; s.guests = String(fd.get("guests") || "").split(/[\n,;]+/).map(trim).filter(function(g){ var k = norm(g); if (!g || seen[k]) return false; seen[k] = 1; return true; });
     var pw = trim(fd.get("spass")).toUpperCase();
-    var done = function(){ putItem(s); toast("Session enregistrée"); render(); };
+    var done = function(){ putItem(s); toast("Dégustation aveugle enregistrée"); render(); };
     if (fd.get("nolock")) { delete s.lock; done(); }
     else if (pw) { if (!window.crypto || !crypto.subtle) { toast("Ouvre l’appli en https"); return; } sha("session:" + pw).then(function(h){ s.lock = h; done(); }); }
     else done();
@@ -971,7 +971,7 @@ function arena(){
   var bs = sBottles(s.id), done = bs.filter(function(b){ return myEntry(s.id, b.n); }), next = bs.filter(function(b){ return !myEntry(s.id, b.n); })[0];
   var ps = players(s.id); if (me && !ps.some(function(p){ return same(p, me); })) ps.unshift(me);
   guests(s).forEach(function(g){ if (claimOf(s.id, g) && !ps.some(function(p){ return same(p, g); })) ps.push(g); });
-  var h = '<div class="ar">'+arTop(s.name || "Session", "Session à l’aveugle", '<span class="ar-live"><i></i>En direct</span>');
+  var h = '<div class="ar">'+arTop(s.name || "Dégustation aveugle", "Dégustation aveugle", '<span class="ar-live"><i></i>En direct</span>');
   h += '<section class="ar-hero pop" style="--i:0"><div class="ar-ring">'+ring(done.length, bs.length)+'<span><b data-count="'+done.length+'">'+done.length+'</b><small>/ '+bs.length+'</small></span></div>'+
     '<div class="ar-stats"><p class="ar-hello">'+(me ? 'À toi de jouer, '+esc(me)+' !' : 'Choisis ton prénom dans Réglages')+(S.claims && S.claims[s.id] ? ' <button type="button" class="ar-link" data-a="unclaim">Ce n’est pas moi</button>' : '')+'</p>'+
     '<div class="ar-badges"><span class="bdg xp">⚡ <b data-count="'+myXp(s.id)+'">'+myXp(s.id)+'</b> XP</span><span class="bdg fire">🔥 série <b>'+streak(s.id)+'</b></span></div></div></section>';
@@ -1007,12 +1007,12 @@ function arena(){
 }
 
 function lockScreen(s){
-  return '<div class="ar">'+arTop(s.name || "Session", "Session privée")+'<section class="ar-gate pop"><span class="gate-ic">🔐</span><h2 class="q-t">Mot de passe</h2>'+
-    '<p class="q-sub">Demande-le à l’organisateur.</p><form id="slf" class="ar-theme"><input name="pass" autocomplete="off" autocapitalize="characters" placeholder="Mot de passe" aria-label="Mot de passe de la session"><button class="ar-btn" type="submit">Entrer</button></form></section></div>';
+  return '<div class="ar">'+arTop(s.name || "Dégustation aveugle", "Dégustation aveugle privée")+'<section class="ar-gate pop"><span class="gate-ic">🔐</span><h2 class="q-t">Mot de passe</h2>'+
+    '<p class="q-sub">Demande-le à l’organisateur.</p><form id="slf" class="ar-theme"><input name="pass" autocomplete="off" autocapitalize="characters" placeholder="Mot de passe" aria-label="Mot de passe de la dégustation aveugle"><button class="ar-btn" type="submit">Entrer</button></form></section></div>';
 }
 function pickScreen(s){
   var free = freeGuests(s), taken = guests(s).length - free.length;
-  return '<div class="ar">'+arTop(s.name || "Session", "Bienvenue")+'<section class="ar-gate pop"><span class="gate-ic">🍷</span><h2 class="q-t">Qui es-tu ?</h2>'+
+  return '<div class="ar">'+arTop(s.name || "Dégustation aveugle", "Bienvenue")+'<section class="ar-gate pop"><span class="gate-ic">🍷</span><h2 class="q-t">Qui es-tu ?</h2>'+
     '<p class="q-sub">'+(free.length ? 'Choisis ton prénom. Il disparaît ensuite de la liste des autres.' : 'Tous les prénoms sont déjà pris : demande à l’organisateur.')+'</p>'+
     '<div class="pick">'+free.map(function(g, k){ return '<button type="button" class="pick-b pop" style="--i:'+(k + 1)+'" data-a="claim" data-v="'+esc(g)+'">'+avatar(g)+'<b>'+esc(g)+'</b></button>'; }).join("")+'</div>'+
     (taken ? '<p class="ar-lock">'+taken+' prénom'+(taken > 1 ? 's' : '')+' déjà pris</p>' : '')+
@@ -1038,7 +1038,7 @@ function gStart(n){
 }
 function play(){
   var g = V.g, st = G_STEPS[g.step], d = g.d, last = g.step === G_STEPS.length - 1;
-  var h = '<div class="ar ar-play">'+arTop("Bouteille "+g.n, (S.t[V.sid] || {}).name || "Session", '<span class="ar-step">'+(g.step + 1)+'/'+G_STEPS.length+'</span>');
+  var h = '<div class="ar ar-play">'+arTop("Bouteille "+g.n, (S.t[V.sid] || {}).name || "Dégustation aveugle", '<span class="ar-step">'+(g.step + 1)+'/'+G_STEPS.length+'</span>');
   h += '<div class="ar-prog" aria-hidden="true">'+G_STEPS.map(function(x, k){ return '<i class="'+(k < g.step ? 'ok' : k === g.step ? 'on' : '')+'"></i>'; }).join("")+'</div>';
   h += '<section class="q'+(g.dir ? ' q-'+g.dir : '')+'"><p class="q-k">'+st[1]+'</p><h2 class="q-t">'+st[2]+'</h2>'+qBody(st[0], d)+'</section>';
   h += '<footer class="ar-foot"><button class="ar-btn ghost" type="button" data-a="gprev"'+(g.step ? '' : ' disabled')+' aria-label="Question précédente">←</button>'+
@@ -1130,7 +1130,7 @@ function gFinish(){
 function reveal(s){
   var bs = sBottles(s.id), rs = results(s), rv = V.rv && V.rv.sid === s.id ? V.rv : (V.rv = {sid:s.id, open:{}, podium:true});
   var all = bs.length && bs.every(function(b){ return rv.open[b.n]; });
-  var h = '<div class="ar ar-rv">'+arTop(s.name || "Session", "La révélation", '<span class="ar-live off">Terminée</span>');
+  var h = '<div class="ar ar-rv">'+arTop(s.name || "Dégustation aveugle", "La révélation", '<span class="ar-live off">Terminée</span>');
   if (!rv.podium) {
     h += '<p class="rv-lead pop" style="--i:0">Touche chaque bouteille pour la retourner.</p><div class="rv-grid">'+bs.map(function(b, k){
       var ph = b.photoData || b.photo, av = bottleAvg(s.id, b.n);
@@ -1151,13 +1151,13 @@ function reveal(s){
       h += '<h2 class="ar-h lb-t pop" style="--i:0">🏁 Le classement</h2><section class="podium-g">'+top3.map(function(r, k){ if (!r) return '<div class="pd empty"></div>'; var place = [2, 1, 3][k], shown = r.rank;
         return '<button type="button" class="pd p'+place+'" data-a="rdet" data-p="'+esc(r.name)+'">'+avatar(r.name, "lg")+'<b class="pd-n">'+esc(r.name)+'</b><span class="pd-p"><span data-count="'+r.pts+'">0</span> pts</span><div class="pd-col"><span>'+shown+'</span></div></button>'; }).join("")+'</section>';
       var winners = rs.filter(function(r){ return r.rank === 1; });
-      h += '<p class="rv-win pop" style="--i:4">'+(winners.length > 1 ? '🤝 Égalité ! '+winners.map(function(r){ return esc(r.name); }).join(" et ")+' se partagent la victoire' : '🏆 '+esc(rs[0].name)+' remporte la session !')+'</p>';
+      h += '<p class="rv-win pop" style="--i:4">'+(winners.length > 1 ? '🤝 Égalité ! '+winners.map(function(r){ return esc(r.name); }).join(" et ")+' se partagent la victoire' : '🏆 '+esc(rs[0].name)+' remporte la dégustation aveugle !')+'</p>';
       h += '<section class="ar-card pop" style="--i:5"><h2 class="ar-h">Tous les participants <small>touche pour le détail</small></h2><ol class="ar-rank">'+rs.map(function(r, k){
         return '<li><button type="button" class="rk-b" data-a="rdet" data-p="'+esc(r.name)+'"><span class="rk">'+r.rank+'</span>'+avatar(r.name, "sm")+'<span class="nm">'+esc(r.name)+'</span><b>'+r.pts+' pts</b><i aria-hidden="true">›</i></button></li>'; }).join("")+'</ol>'+
         '<p class="ar-scale">Barème : '+PTS.cep+' par cépage trouvé (−'+PTS.cepBad+' par faux), '+PTS.region+' pour la région, '+PTS.chateau+' pour le château, '+PTS.theme+' pour le thème.</p></section>';
     }
     h += themeHtml;
-    h += '<div class="ar-row" style="margin-top:1rem"><button class="ar-btn ghost" type="button" data-a="rback">Retourner les bouteilles</button>'+(isOrg() ? '<button class="ar-btn ghost" type="button" data-a="sreopen">Rouvrir la session</button>' : '')+'</div>';
+    h += '<div class="ar-row" style="margin-top:1rem"><button class="ar-btn ghost" type="button" data-a="rback">Retourner les bouteilles</button>'+(isOrg() ? '<button class="ar-btn ghost" type="button" data-a="sreopen">Rouvrir la dégustation aveugle</button>' : '')+'</div>';
   }
   return h + '</div>';
 }
