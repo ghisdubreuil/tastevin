@@ -35,6 +35,15 @@ On peut l’ajouter à l’écran d’accueil. Elle marche hors ligne.
     Barème : 3 points par cépage trouvé (−1 par cépage faux), 2 pour la région, 3 pour le
     château, 5 pour le thème.
   - Tout le monde doit utiliser le même code de cave.
+  - L’organisateur peut saisir la **liste des invités** : chacun choisit son prénom en
+    entrant dans la session, et le prénom disparaît de la liste des autres.
+    L’organisateur peut libérer un prénom pris par erreur.
+  - Une session peut avoir son **mot de passe** (par exemple `3MARR`), demandé à l’entrée.
+  - Au nez et en bouche : toucher une famille la choisit, la **double-toucher** ouvre ses
+    sous-catégories, avec recherche et intensité.
+  - Le **thème** ne se propose qu’une fois toutes les bouteilles dégustées.
+  - À la clôture, le **classement** s’affiche, avec gestion des ex aequo. Toucher un
+    participant ouvre le **détail de ses points**, bouteille par bouteille.
   - Une fois dans la session, on entre dans **l’Arène**, un mode de jeu avec son propre
     univers (nuit de cave, néons, gros boutons en relief). Le lobby montre la
     progression en anneau, l’XP, la série, les joueurs et les bouteilles comme des niveaux.

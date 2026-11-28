@@ -18,8 +18,9 @@ var toastT = 0;
 function toast(msg){ var t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(function(){ t.classList.remove("on"); }, 2600); }
 
 /* ---------- Données ---------- */
-var S = {t:{}, queue:[], me:"", code:"", local:false, last:0, draft:null, org:false};
+var S = {t:{}, queue:[], me:"", code:"", local:false, last:0, draft:null, org:false, dev:"", claims:{}, unlocked:{}};
 try { var saved = JSON.parse(localStorage.getItem(KEY) || "null"); if (saved) Object.keys(S).forEach(function(k){ if (saved[k] != null) S[k] = saved[k]; }); } catch(e) {}
+if (!S.dev) S.dev = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);   /* identifiant de ce téléphone */
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) { toast("Mémoire du téléphone pleine : synchronise pour libérer les photos"); } }
 /* Le carnet ne liste que les dégustations : sessions, bouteilles de session et thèmes sont rangés à part */
 function list(){ return Object.keys(S.t).map(function(k){ return S.t[k]; }).filter(function(x){ return !x.deleted && (x.kind || "tasting") === "tasting"; }); }
@@ -673,7 +674,20 @@ function bottleAvg(sid, n){
   return ns.length ? {avg:ns.reduce(function(t, e){ return t + e.score; }, 0) / ns.length, n:ns.length} : null;
 }
 function avgText(a){ return a ? 'Moyenne '+fmt(a.avg)+'/20 · '+a.n+' juge'+(a.n > 1 ? 's' : '') : 'Pas encore de note'; }
-function myEntry(sid, n){ return sEntries(sid).filter(function(d){ return d.bottleN === n && same(d.author, S.me); })[0] || null; }
+/* Qui joue sur ce téléphone dans cette session : le prénom choisi dans la liste d’invités, sinon celui des Réglages */
+function who(sid){ return (S.claims || {})[sid] || S.me; }
+function guests(s){ return (s.guests || []).filter(function(g){ return trim(g); }); }
+function sClaims(sid){ return items("claim").filter(function(c){ return c.sessionId === sid; }); }
+function claimOf(sid, name){ return sClaims(sid).filter(function(c){ return same(c.name, name); })[0] || null; }
+function needsPick(s){
+  if (!guests(s).length || (isOrg() && (S.watch || {})[s.id])) return false;
+  var mine = (S.claims || {})[s.id], c = mine && claimOf(s.id, mine);
+  if (mine && (!c || c.dev === S.dev)) return false;   /* déjà choisi (ou pas encore synchronisé) */
+  if (mine) { delete S.claims[s.id]; save(); }         /* pris entre-temps par un autre téléphone */
+  return true;
+}
+function freeGuests(s){ return guests(s).filter(function(g){ var c = claimOf(s.id, g); return !c || c.dev === S.dev; }); }
+function myEntry(sid, n){ return sEntries(sid).filter(function(d){ return d.bottleN === n && same(d.author, who(sid)); })[0] || null; }
 function players(sid){
   var seen = {};
   sEntries(sid).concat(sThemes(sid)).forEach(function(x){ if (trim(x.author)) seen[norm(trim(x.author))] = trim(x.author); });
@@ -714,13 +728,15 @@ function bottlePoints(entry, b){
 }
 function results(s){
   var bs = sBottles(s.id), score = {};
-  players(s.id).forEach(function(p){ score[norm(p)] = {name:p, pts:0, bottles:{}, theme:null}; });
+  players(s.id).concat(sClaims(s.id).map(function(c){ return c.name; })).forEach(function(p){ if (!score[norm(p)]) score[norm(p)] = {name:p, pts:0, bottles:{}, theme:null}; });
   sEntries(s.id).forEach(function(e){
     var b = bs.filter(function(x){ return x.n === e.bottleN; })[0], k = norm(trim(e.author)); if (!b || !score[k]) return;
     var r = bottlePoints(e, b); score[k].bottles[b.n] = r; score[k].pts += r.pts;
   });
   sThemes(s.id).forEach(function(t){ var k = norm(trim(t.author)); if (!score[k]) return; var ok = themeNear(t.theme, s.theme); score[k].theme = ok; if (ok) score[k].pts += PTS.theme; });
-  return Object.keys(score).map(function(k){ return score[k]; }).sort(function(a, b){ return b.pts - a.pts; });
+  var out = Object.keys(score).map(function(k){ return score[k]; }).sort(function(a, b){ return b.pts - a.pts || a.name.localeCompare(b.name); });
+  out.forEach(function(r, k){ r.rank = k && out[k - 1].pts === r.pts ? out[k - 1].rank : k + 1; });   /* ex aequo : même rang */
+  return out;
 }
 
 /* Écrans */
@@ -763,7 +779,7 @@ function sessionScreen(){
     }).join("")+'</div>';
   }
   /* Thème commun */
-  var mine = sThemes(s.id).filter(function(t){ return same(t.author, S.me); })[0];
+  var mine = sThemes(s.id).filter(function(t){ return same(t.author, who(s.id)); })[0];
   h += '<div class="sec"><span class="lbl">Le thème commun</span>'+(s.closed && s.theme ? '<p class="quote" style="margin-bottom:var(--s-xs)">C’était : « '+esc(s.theme)+' »</p>' : '')+
     (!s.closed ? '<form id="thf" class="theme-f"><input class="inp" name="theme" value="'+esc(mine ? mine.theme : "")+'" placeholder="Ex. Rieslings d’Alsace, vieux millésimes…" aria-label="Ton idée du thème"><button class="btn pri" type="submit">'+(mine ? 'Modifier' : 'Proposer')+'</button></form>' : '')+
     themeList(s)+'</div>';
@@ -800,6 +816,9 @@ function sEditScreen(){
   h += '<form id="sef" class="sec"><div class="grid">'+field("Nom de la session", input("name", s.name, 'type="text" required placeholder="Ex. Soirée Riesling"'), true)+
     field("Date", input("date", s.date || today(), 'type="date"'))+
     field("Thème réel (caché jusqu’à la fin)", input("theme", s.theme, 'type="text" placeholder="Ex. Grands crus d’Alsace"'), true)+
+    field("Invités, un prénom par ligne", '<textarea class="inp" name="guests" rows="5" placeholder="Vivien&#10;Rémi&#10;Kevin">'+esc(guests(s).join("\n"))+'</textarea>', true)+
+    field("Mot de passe de la session"+(s.lock ? " (déjà défini, laisser vide pour le garder)" : " (facultatif)"), input("spass", "", 'type="text" autocomplete="off" autocapitalize="characters" placeholder="'+(s.lock ? '••••' : 'Ex. 3MARR')+'"'), true)+
+    (s.lock ? '<label class="f wide"><span><input type="checkbox" name="nolock" value="1"> Retirer le mot de passe</span></label>' : '')+
     '</div><div class="row" style="margin-top:var(--s-s)"><button class="btn pri" type="submit">Enregistrer</button></div></form>';
   h += '<span class="lbl">Les bouteilles</span><div class="list">'+bs.map(function(b){ var ph = b.photoData || b.photo;
     return '<button class="card" type="button" data-a="sbedit" data-id="'+esc(b.id)+'"><span class="th sess">'+(ph ? '<img src="'+esc(ph)+'" alt="" onerror="this.remove()">' : '<b>'+b.n+'</b>')+'</span>'+
@@ -849,7 +868,7 @@ document.addEventListener("click", function(e){
   }
   else if (a === "sclose") {
     if (!b.getAttribute("data-sure")) { b.setAttribute("data-sure", "1"); b.textContent = "Confirmer la fin"; return; }
-    var s1 = JSON.parse(JSON.stringify(S.t[V.sid])); s1.closed = true; s1.closedAt = Date.now(); putItem(s1); render(); window.scrollTo(0, 0); toast("Session terminée : voici les résultats");
+    var s1 = JSON.parse(JSON.stringify(S.t[V.sid])); s1.closed = true; s1.closedAt = Date.now(); putItem(s1); V.rv = null; render(); window.scrollTo(0, 0); setTimeout(confetti, 700);
   }
   else if (a === "sreopen") { var s2 = JSON.parse(JSON.stringify(S.t[V.sid])); s2.closed = false; putItem(s2); render(); }
   else if (a === "stile") {
@@ -866,7 +885,12 @@ document.addEventListener("submit", function(e){
   if (f.id === "sef") {
     e.preventDefault();
     var s = JSON.parse(JSON.stringify(S.t[V.sid])); s.name = trim(fd.get("name")); s.date = trim(fd.get("date")) || s.date; s.theme = trim(fd.get("theme"));
-    putItem(s); toast("Session enregistrée"); render();
+    var seen = {}; s.guests = String(fd.get("guests") || "").split(/[\n,;]+/).map(trim).filter(function(g){ var k = norm(g); if (!g || seen[k]) return false; seen[k] = 1; return true; });
+    var pw = trim(fd.get("spass")).toUpperCase();
+    var done = function(){ putItem(s); toast("Session enregistrée"); render(); };
+    if (fd.get("nolock")) { delete s.lock; done(); }
+    else if (pw) { if (!window.crypto || !crypto.subtle) { toast("Ouvre l’appli en https"); return; } sha("session:" + pw).then(function(h){ s.lock = h; done(); }); }
+    else done();
   }
   else if (f.id === "sbf") {
     e.preventDefault();
@@ -879,10 +903,21 @@ document.addEventListener("submit", function(e){
   }
   else if (f.id === "thf") {
     e.preventDefault();
-    if (!S.me) { toast("Indique ton prénom dans Réglages"); return; }
-    var id = "th-" + V.sid + "-" + norm(S.me).replace(/[^a-z0-9]+/g, "-");
-    putItem({id:id, kind:"theme", sessionId:V.sid, author:S.me, theme:trim(fd.get("theme")), createdAt:(S.t[id] || {}).createdAt});
+    var me = who(V.sid), tb = sBottles(V.sid);
+    if (!me) { toast("Indique ton prénom dans Réglages"); return; }
+    if (tb.some(function(x){ return !myEntry(V.sid, x.n); })) { toast("Déguste d’abord toutes les bouteilles"); return; }
+    var id = "th-" + V.sid + "-" + norm(me).replace(/[^a-z0-9]+/g, "-");
+    putItem({id:id, kind:"theme", sessionId:V.sid, author:me, theme:trim(fd.get("theme")), createdAt:(S.t[id] || {}).createdAt});
     render(); toast("Thème proposé");
+  }
+  else if (f.id === "slf") {
+    e.preventDefault();
+    var ls = S.t[V.sid]; if (!ls) return;
+    if (!window.crypto || !crypto.subtle) { toast("Ouvre l’appli en https"); return; }
+    sha("session:" + trim(fd.get("pass")).toUpperCase()).then(function(h){
+      if (h === ls.lock) { S.unlocked = S.unlocked || {}; S.unlocked[V.sid] = true; save(); render(); window.scrollTo(0, 0); }
+      else { toast("Mot de passe incorrect"); var inp = f.querySelector("input"); inp.value = ""; f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake"); }
+    });
   }
   else if (f.id === "orgf") {
     e.preventDefault();
@@ -911,8 +946,8 @@ function xpOf(e){
   return x + Math.min(3, g.cepages.length) * 4 + (g.region ? 4 : 0) + (g.chateau ? 4 : 0);
 }
 function myXp(sid){
-  var x = sEntries(sid).filter(function(e){ return same(e.author, S.me); }).reduce(function(t, e){ return t + xpOf(e); }, 0);
-  return x + (sThemes(sid).some(function(t){ return same(t.author, S.me); }) ? 15 : 0);
+  var x = sEntries(sid).filter(function(e){ return same(e.author, who(sid)); }).reduce(function(t, e){ return t + xpOf(e); }, 0);
+  return x + (sThemes(sid).some(function(t){ return same(t.author, who(sid)); }) ? 15 : 0);
 }
 function streak(sid){ var bs = sBottles(sid), k = 0; while (k < bs.length && myEntry(sid, bs[k].n)) k++; return k; }
 
@@ -929,12 +964,16 @@ function arTop(title, sub, extra){
 /* ---------- Lobby ---------- */
 function arena(){
   var s = S.t[V.sid]; if (!s || s.deleted) { V.screen = "sessions"; return sessionsScreen(); }
+  if (s.lock && !isOrg() && !(S.unlocked || {})[s.id]) return lockScreen(s);
   if (s.closed) return reveal(s);
+  if (needsPick(s)) return pickScreen(s);
+  var me = who(s.id);
   var bs = sBottles(s.id), done = bs.filter(function(b){ return myEntry(s.id, b.n); }), next = bs.filter(function(b){ return !myEntry(s.id, b.n); })[0];
-  var ps = players(s.id); if (S.me && !ps.some(function(p){ return same(p, S.me); })) ps.unshift(S.me);
+  var ps = players(s.id); if (me && !ps.some(function(p){ return same(p, me); })) ps.unshift(me);
+  guests(s).forEach(function(g){ if (claimOf(s.id, g) && !ps.some(function(p){ return same(p, g); })) ps.push(g); });
   var h = '<div class="ar">'+arTop(s.name || "Session", "Session à l’aveugle", '<span class="ar-live"><i></i>En direct</span>');
   h += '<section class="ar-hero pop" style="--i:0"><div class="ar-ring">'+ring(done.length, bs.length)+'<span><b data-count="'+done.length+'">'+done.length+'</b><small>/ '+bs.length+'</small></span></div>'+
-    '<div class="ar-stats"><p class="ar-hello">'+(S.me ? 'À toi de jouer, '+esc(S.me)+' !' : 'Choisis ton prénom dans Réglages')+'</p>'+
+    '<div class="ar-stats"><p class="ar-hello">'+(me ? 'À toi de jouer, '+esc(me)+' !' : 'Choisis ton prénom dans Réglages')+(S.claims && S.claims[s.id] ? ' <button type="button" class="ar-link" data-a="unclaim">Ce n’est pas moi</button>' : '')+'</p>'+
     '<div class="ar-badges"><span class="bdg xp">⚡ <b data-count="'+myXp(s.id)+'">'+myXp(s.id)+'</b> XP</span><span class="bdg fire">🔥 série <b>'+streak(s.id)+'</b></span></div></div></section>';
   if (ps.length) h += '<div class="ar-players pop" style="--i:1">'+ps.map(function(p){
     var n = sEntries(s.id).filter(function(e){ return same(e.author, p); }).length;
@@ -948,20 +987,36 @@ function arena(){
       '<span class="lvl-a">'+(av ? '★ '+fmt(av.avg)+' · '+av.n+' juge'+(av.n > 1 ? 's' : '') : 'Aucune note')+'</span></button>';
   }).join("")+'</div>';
   /* Thème commun */
-  var mine = sThemes(s.id).filter(function(t){ return same(t.author, S.me); })[0];
+  var mine = sThemes(s.id).filter(function(t){ return same(t.author, me); })[0], left = bs.length - done.length;
   h += '<section class="ar-card pop" style="--i:'+(bs.length + 3)+'"><h2 class="ar-h">🎯 Le thème commun <small>+15 XP</small></h2>'+
-    '<form id="thf" class="ar-theme"><input name="theme" value="'+esc(mine ? mine.theme : "")+'" placeholder="Quel est le fil rouge ?" aria-label="Ton idée du thème" autocomplete="off"><button class="ar-btn sm" type="submit">'+(mine ? 'Changer' : 'Proposer')+'</button></form>'+
+    (left > 0 || !bs.length ? '<p class="ar-lock">🔒 Tu pourras proposer le thème une fois toutes les bouteilles dégustées'+(bs.length ? ' (encore '+left+')' : '')+'.</p>' : '<form id="thf" class="ar-theme"><input name="theme" value="'+esc(mine ? mine.theme : "")+'" placeholder="Quel est le fil rouge ?" aria-label="Ton idée du thème" autocomplete="off"><button class="ar-btn sm" type="submit">'+(mine ? 'Changer' : 'Proposer')+'</button></form>')+
     (sThemes(s.id).length ? '<div class="ar-feed">'+sThemes(s.id).map(function(t){ return '<p class="bub">'+avatar(t.author, "sm")+'<span><b>'+esc(t.author)+'</b> '+esc(t.theme)+'</span></p>'; }).join("")+'</div>' : '')+'</section>';
   /* Fil de la tablée */
   var ent = sEntries(s.id).slice().sort(function(a, b){ return (b.updatedAt || 0) - (a.updatedAt || 0); });
   if (ent.length) h += '<section class="ar-card pop" style="--i:'+(bs.length + 4)+'"><h2 class="ar-h">💬 Ce que pense la tablée</h2><div class="ar-feed">'+ent.slice(0, 30).map(function(e){ var g = guessOf(e);
     return '<p class="bub">'+avatar(e.author, "sm")+'<span><b>'+esc(e.author)+'</b> <i class="tagb">B'+e.bottleN+'</i> '+esc([g.cepages.join(", "), g.region, g.chateau].filter(Boolean).join(" · ") || "pas de pronostic")+(e.score ? ' <em>'+fmt(e.score)+'/20</em>' : '')+'</span></p>'; }).join("")+'</div></section>';
-  if (isOrg()) h += '<section class="ar-card org pop" style="--i:'+(bs.length + 5)+'"><h2 class="ar-h">🎩 Organisateur</h2><div class="ar-row">'+
+  if (isOrg()) h += '<section class="ar-card org pop" style="--i:'+(bs.length + 5)+'"><h2 class="ar-h">🎩 Organisateur</h2>'+
+    (guests(s).length ? '<div class="ar-guests">'+guests(s).map(function(g){ var c = claimOf(s.id, g);
+      return '<span class="gst'+(c ? ' on' : '')+'">'+esc(g)+(c ? ' <button type="button" data-a="release" data-v="'+esc(g)+'" aria-label="Libérer '+esc(g)+'">✕</button>' : '')+'</span>'; }).join("")+'</div>' : '')+
+    '<div class="ar-row">'+
     '<button class="ar-btn ghost" type="button" data-a="sedit">Préparer les bouteilles</button><button class="ar-btn gold" type="button" data-a="sclose">Lancer la révélation</button></div></section>';
   h += '<div class="ar-space"></div>';
   if (next) h += '<div class="ar-cta"><button class="ar-btn big pulse" type="button" data-a="gplay" data-n="'+next.n+'">▶ Jouer la bouteille '+next.n+'</button></div>';
   else if (bs.length) h += '<div class="ar-cta"><p class="ar-done">🏁 Toutes tes bouteilles sont jouées. Attends la révélation !</p></div>';
   return h + '</div>';
+}
+
+function lockScreen(s){
+  return '<div class="ar">'+arTop(s.name || "Session", "Session privée")+'<section class="ar-gate pop"><span class="gate-ic">🔐</span><h2 class="q-t">Mot de passe</h2>'+
+    '<p class="q-sub">Demande-le à l’organisateur.</p><form id="slf" class="ar-theme"><input name="pass" autocomplete="off" autocapitalize="characters" placeholder="Mot de passe" aria-label="Mot de passe de la session"><button class="ar-btn" type="submit">Entrer</button></form></section></div>';
+}
+function pickScreen(s){
+  var free = freeGuests(s), taken = guests(s).length - free.length;
+  return '<div class="ar">'+arTop(s.name || "Session", "Bienvenue")+'<section class="ar-gate pop"><span class="gate-ic">🍷</span><h2 class="q-t">Qui es-tu ?</h2>'+
+    '<p class="q-sub">'+(free.length ? 'Choisis ton prénom. Il disparaît ensuite de la liste des autres.' : 'Tous les prénoms sont déjà pris : demande à l’organisateur.')+'</p>'+
+    '<div class="pick">'+free.map(function(g, k){ return '<button type="button" class="pick-b pop" style="--i:'+(k + 1)+'" data-a="claim" data-v="'+esc(g)+'">'+avatar(g)+'<b>'+esc(g)+'</b></button>'; }).join("")+'</div>'+
+    (taken ? '<p class="ar-lock">'+taken+' prénom'+(taken > 1 ? 's' : '')+' déjà pris</p>' : '')+
+    (isOrg() ? '<button type="button" class="ar-btn ghost" data-a="orgwatch" style="margin-top:1rem">🎩 J’organise sans jouer</button>' : '')+'</section></div>';
 }
 
 /* ---------- La partie : une question par écran ---------- */
@@ -976,7 +1031,7 @@ var G_STEPS = [
 ];
 function gStart(n){
   var me = myEntry(V.sid, n), s = S.t[V.sid];
-  var d = me ? JSON.parse(JSON.stringify(me)) : {mode:"aveugle", sessionId:V.sid, bottleN:n, sessionName:s.name, author:S.me, date:s.date || today(), aromes:{}, saveurs:{}, structure:{}, guess:{cepages:[], region:"", chateau:""}};
+  var d = me ? JSON.parse(JSON.stringify(me)) : {mode:"aveugle", sessionId:V.sid, bottleN:n, sessionName:s.name, author:who(V.sid), date:s.date || today(), aromes:{}, saveurs:{}, structure:{}, guess:{cepages:[], region:"", chateau:""}};
   d.guess = guessOf(d);
   V.g = {n:n, step:0, d:d, dir:"in", q:""};
   V.screen = "play"; render(); window.scrollTo(0, 0);
@@ -999,8 +1054,9 @@ function qBody(id, d){
   }
   if (id === "nez" || id === "bouche") {
     var key = id === "nez" ? "aromes" : "saveurs", lst = id === "nez" ? T_AROMES : T_SAVEURS.slice(0, 5).concat(T_AROMES.filter(function(f){ return ["fruite","boise","epice","mineral"].indexOf(f[0]) >= 0; }));
-    var h = '<p class="q-sub">'+(id === "nez" ? 'Touche toutes les familles que tu reconnais.' : 'Les saveurs, puis la structure.')+'</p><div class="chips-g">'+lst.map(function(f){ var on = !!(d[key] || {})[f[0]];
-      return '<button type="button" class="cg'+(on ? ' on' : '')+'" data-a="gfam" data-k="'+key+'" data-f="'+f[0]+'"><span>'+f[1]+'</span>'+esc(f[2])+'</button>'; }).join("")+'</div>';
+    var h = '<p class="q-sub">Touche une famille pour la choisir, <b>double-touche</b> pour préciser.</p><div class="chips-g">'+lst.map(function(f){ var c = (d[key] || {})[f[0]], ns = c && c.sub ? c.sub.length : 0;
+      return '<button type="button" class="cg'+(c ? ' on' : '')+'" data-a="gfam" data-k="'+key+'" data-f="'+f[0]+'"><span>'+f[1]+'</span>'+esc(f[2])+(ns ? '<i class="cg-n">'+ns+'</i>' : '')+'</button>'; }).join("")+'</div>'+
+      gSubsSummary(d[key], lst);
     if (id === "bouche") h += '<div class="q-sliders">'+[["acidite","Acidité","🫧","🍋"],["corps","Corps","🪶","🏋️"],["longueur","Longueur","⏱️","♾️"]].map(function(x){ var v = (d.structure || {})[x[0]] || 3;
       return '<label class="qs"><span>'+x[1]+'</span><i>'+x[2]+'</i><input type="range" min="1" max="5" value="'+v+'" data-gst="'+x[0]+'"><i>'+x[3]+'</i></label>'; }).join("")+'</div>';
     return h;
@@ -1029,15 +1085,39 @@ function qBody(id, d){
   return '<p class="q-sub">Facultatif, mais ça rapporte gros : 3 points.</p><label class="q-search"><span aria-hidden="true">🏰</span><input id="gchat" value="'+esc(d.guess.chateau)+'" placeholder="Château ou domaine" autocomplete="off"></label>'+
     (sug.length ? '<div class="chips-g">'+sug.map(function(x){ return '<button type="button" class="cg'+(same(x, d.guess.chateau) ? ' on' : '')+'" data-a="gchat" data-v="'+esc(x)+'">'+esc(x)+'</button>'; }).join("")+'</div>' : '');
 }
+/* Fenêtre des sous-catégories (nez, bouche) */
+function gSubsSummary(o, lst){
+  var parts = lst.filter(function(f){ return o && o[f[0]] && o[f[0]].sub && o[f[0]].sub.length; }).map(function(f){ return f[1]+' '+o[f[0]].sub.join(", "); });
+  return parts.length ? '<p class="q-subs">'+esc(parts.join(" · "))+'</p>' : '';
+}
+function gSubOpen(key, f){
+  var lst = key === "aromes" ? T_AROMES : T_SAVEURS, fam = lst.filter(function(x){ return x[0] === f; })[0], cur = (V.g.d[key] || {})[f] || {sub:[], i:6};
+  V.gs = {key:key, f:f, fam:fam, sub:(cur.sub || []).slice(), i:cur.i != null ? cur.i : 6, q:""};
+  gSubRender();
+}
+function gSubRender(){
+  var sh = V.gs, fam = sh.fam, q = norm(sh.q), all = fam[3].concat(T_MORE[fam[0]] || []), lst = q ? all.filter(function(a){ return norm(a).indexOf(q) >= 0; }) : fam[3].concat((T_MORE[fam[0]] || []).slice(0, 8));
+  sh.sub.forEach(function(a){ if (lst.indexOf(a) < 0) lst.push(a); });
+  var el = $("gsheet"); if (!el) { el = document.createElement("div"); el.id = "gsheet"; el.className = "gs-back"; document.body.appendChild(el); }
+  el.innerHTML = '<div class="gs" role="dialog" aria-modal="true" aria-label="'+esc(fam[2])+'"><div class="gs-h"><b>'+fam[1]+' '+esc(fam[2])+'</b><button type="button" class="ar-ic" data-a="gsubno" aria-label="Fermer">✕</button></div>'+
+    '<label class="qs gs-i"><span>Intensité</span><i>🌫️</i><input type="range" id="gsi" min="1" max="10" value="'+sh.i+'"><i>💥</i></label>'+
+    '<label class="q-search"><span aria-hidden="true">🔍</span><input id="gsq" value="'+esc(sh.q)+'" placeholder="Chercher ou ajouter" autocomplete="off"></label>'+
+    '<div class="chips-g gs-c">'+lst.map(function(a){ return '<button type="button" class="cg'+(sh.sub.indexOf(a) >= 0 ? ' on' : '')+'" data-a="gsub" data-v="'+esc(a)+'">'+esc(a)+'</button>'; }).join("")+
+    (q && !all.some(function(a){ return norm(a) === q; }) ? '<button type="button" class="cg add" data-a="gsub" data-v="'+esc(trim(sh.q))+'">＋ '+esc(trim(sh.q))+'</button>' : '')+'</div>'+
+    '<div class="gs-f"><button type="button" class="ar-btn ghost" data-a="gsubno">Annuler</button><button type="button" class="ar-btn" data-a="gsubok">Valider</button></div></div>';
+  var qi = $("gsq"); if (qi && sh.q) { qi.focus(); qi.setSelectionRange(sh.q.length, sh.q.length); }
+}
+function gSubClose(){ var el = $("gsheet"); if (el) el.remove(); V.gs = null; }
+
 function gStep(k){
-  var g = V.g; if (!g) return;
+  var g = V.g; if (!g) return; gSubClose();
   g.dir = k > g.step ? "in" : "back"; g.step = Math.max(0, Math.min(G_STEPS.length - 1, k)); g.q = "";
   render(); window.scrollTo(0, 0);
 }
 function gFinish(){
   var d = V.g.d, ch = $("gchat"); if (ch) d.guess.chateau = trim(ch.value);
-  if (!S.me) { toast("Indique ton prénom dans Réglages"); return; }
-  d.author = d.author || S.me;
+  if (!who(V.sid)) { toast("Indique ton prénom dans Réglages"); return; }
+  d.author = d.author || who(V.sid);
   var old = d.id ? S.t[d.id] || {} : {};
   d.id = d.id || uid(); d.createdAt = old.createdAt || Date.now(); d.updatedAt = Date.now();
   put(JSON.parse(JSON.stringify(d)));
@@ -1048,7 +1128,7 @@ function gFinish(){
 
 /* ---------- Révélation ---------- */
 function reveal(s){
-  var bs = sBottles(s.id), rs = results(s), rv = V.rv && V.rv.sid === s.id ? V.rv : (V.rv = {sid:s.id, open:{}, podium:false});
+  var bs = sBottles(s.id), rs = results(s), rv = V.rv && V.rv.sid === s.id ? V.rv : (V.rv = {sid:s.id, open:{}, podium:true});
   var all = bs.length && bs.every(function(b){ return rv.open[b.n]; });
   var h = '<div class="ar ar-rv">'+arTop(s.name || "Session", "La révélation", '<span class="ar-live off">Terminée</span>');
   if (!rv.podium) {
@@ -1064,20 +1144,44 @@ function reveal(s){
     h += '<div class="ar-space"></div><div class="ar-cta">'+(all ? '<button class="ar-btn big gold pulse" type="button" data-a="rpodium">🏆 Voir le podium</button>' : '<button class="ar-btn big" type="button" data-a="rall">Tout révéler</button>')+'</div>';
   } else {
     var top3 = [rs[1], rs[0], rs[2]];
-    h += (s.theme ? '<section class="ar-card pop" style="--i:0"><h2 class="ar-h">🎯 Le thème était</h2><p class="rv-theme">« '+esc(s.theme)+' »</p>'+
+    var themeHtml = (s.theme ? '<section class="ar-card pop" style="--i:6"><h2 class="ar-h">🎯 Le thème était</h2><p class="rv-theme">« '+esc(s.theme)+' »</p>'+
       (sThemes(s.id).length ? '<div class="ar-feed">'+sThemes(s.id).map(function(t){ var ok = themeNear(t.theme, s.theme);
         return '<p class="bub">'+avatar(t.author, "sm")+'<span><b>'+esc(t.author)+'</b> '+esc(t.theme)+(ok ? ' <em class="win">+'+PTS.theme+'</em>' : '')+'</span></p>'; }).join("")+'</div>' : '')+'</section>' : '');
     if (rs.length) {
-      h += '<section class="podium-g">'+top3.map(function(r, k){ if (!r) return '<div class="pd empty"></div>'; var place = [2, 1, 3][k];
-        return '<div class="pd p'+place+'">'+avatar(r.name, "lg")+'<b class="pd-n">'+esc(r.name)+'</b><span class="pd-p"><span data-count="'+r.pts+'">0</span> pts</span><div class="pd-col"><span>'+place+'</span></div></div>'; }).join("")+'</section>';
-      h += '<p class="rv-win pop" style="--i:4">🏆 '+esc(rs[0].name)+' remporte la session !</p>';
-      h += '<section class="ar-card pop" style="--i:5"><h2 class="ar-h">Classement</h2><ol class="ar-rank">'+rs.map(function(r, k){
-        return '<li>'+'<span class="rk">'+(k + 1)+'</span>'+avatar(r.name, "sm")+'<span class="nm">'+esc(r.name)+'</span><b>'+r.pts+' pts</b></li>'; }).join("")+'</ol>'+
+      h += '<h2 class="ar-h lb-t pop" style="--i:0">🏁 Le classement</h2><section class="podium-g">'+top3.map(function(r, k){ if (!r) return '<div class="pd empty"></div>'; var place = [2, 1, 3][k], shown = r.rank;
+        return '<button type="button" class="pd p'+place+'" data-a="rdet" data-p="'+esc(r.name)+'">'+avatar(r.name, "lg")+'<b class="pd-n">'+esc(r.name)+'</b><span class="pd-p"><span data-count="'+r.pts+'">0</span> pts</span><div class="pd-col"><span>'+shown+'</span></div></button>'; }).join("")+'</section>';
+      var winners = rs.filter(function(r){ return r.rank === 1; });
+      h += '<p class="rv-win pop" style="--i:4">'+(winners.length > 1 ? '🤝 Égalité ! '+winners.map(function(r){ return esc(r.name); }).join(" et ")+' se partagent la victoire' : '🏆 '+esc(rs[0].name)+' remporte la session !')+'</p>';
+      h += '<section class="ar-card pop" style="--i:5"><h2 class="ar-h">Tous les participants <small>touche pour le détail</small></h2><ol class="ar-rank">'+rs.map(function(r, k){
+        return '<li><button type="button" class="rk-b" data-a="rdet" data-p="'+esc(r.name)+'"><span class="rk">'+r.rank+'</span>'+avatar(r.name, "sm")+'<span class="nm">'+esc(r.name)+'</span><b>'+r.pts+' pts</b><i aria-hidden="true">›</i></button></li>'; }).join("")+'</ol>'+
         '<p class="ar-scale">Barème : '+PTS.cep+' par cépage trouvé (−'+PTS.cepBad+' par faux), '+PTS.region+' pour la région, '+PTS.chateau+' pour le château, '+PTS.theme+' pour le thème.</p></section>';
     }
-    h += '<div class="ar-row" style="margin-top:1rem"><button class="ar-btn ghost" type="button" data-a="rback">Revoir les bouteilles</button>'+(isOrg() ? '<button class="ar-btn ghost" type="button" data-a="sreopen">Rouvrir la session</button>' : '')+'</div>';
+    h += themeHtml;
+    h += '<div class="ar-row" style="margin-top:1rem"><button class="ar-btn ghost" type="button" data-a="rback">Retourner les bouteilles</button>'+(isOrg() ? '<button class="ar-btn ghost" type="button" data-a="sreopen">Rouvrir la session</button>' : '')+'</div>';
   }
   return h + '</div>';
+}
+
+/* Détail des points d’un participant */
+function pointsDetail(name){
+  var s = S.t[V.sid], r = results(s).filter(function(x){ return same(x.name, name); })[0]; if (!r) return;
+  var h = '<div class="gs rd" role="dialog" aria-modal="true" aria-label="Points de '+esc(name)+'"><div class="gs-h">'+avatar(name)+'<b>'+esc(name)+'</b><em class="rd-tot">'+r.pts+' pts</em><button type="button" class="ar-ic" data-a="rdclose" aria-label="Fermer">✕</button></div>';
+  h += sBottles(s.id).map(function(b){
+    var e = sEntries(s.id).filter(function(x){ return x.bottleN === b.n && same(x.author, name); })[0], x = r.bottles[b.n];
+    var head = '<div class="rd-b"><div class="rd-bh"><span class="rd-n">'+b.n+'</span><span class="rd-real"><b>'+esc(bottleName(b))+'</b><i>'+esc([(b.cepages || []).join(", "), b.region].filter(Boolean).join(" · "))+'</i></span><em>'+(x ? '+'+x.pts : '0')+'</em></div>';
+    if (!e) return head + '<p class="rd-none">Pas dégustée</p></div>';
+    var g = guessOf(e), chip = function(t, ok){ return '<i class="'+(ok ? 'ok' : 'ko')+'">'+esc(t)+'</i>'; };
+    return head + '<div class="rd-g">'+
+      '<p><span>Cépages</span>'+(g.cepages.length ? x.cep.map(function(c){ return chip(c[0], c[1]) + (c[1] ? '<small>+'+PTS.cep+'</small>' : '<small>−'+PTS.cepBad+'</small>'); }).join(" ") : '<em>–</em>')+'</p>'+
+      '<p><span>Région</span>'+(g.region ? chip(g.region, x.region)+(x.region ? '<small>+'+PTS.region+'</small>' : '') : '<em>–</em>')+'</p>'+
+      '<p><span>Château</span>'+(g.chateau ? chip(g.chateau, x.chateau)+(x.chateau ? '<small>+'+PTS.chateau+'</small>' : '') : '<em>–</em>')+'</p>'+
+      (e.score ? '<p><span>Sa note</span><em>'+fmt(e.score)+'/20</em></p>' : '')+'</div></div>';
+  }).join("");
+  var t = sThemes(s.id).filter(function(x){ return same(x.author, name); })[0];
+  h += '<div class="rd-b"><div class="rd-bh"><span class="rd-n">🎯</span><span class="rd-real"><b>Thème</b><i>'+esc(s.theme || "–")+'</i></span><em>'+(r.theme ? '+'+PTS.theme : '0')+'</em></div>'+
+    '<div class="rd-g"><p><span>Proposé</span>'+(t ? '<i class="'+(r.theme ? 'ok' : 'ko')+'">'+esc(t.theme)+'</i>' : '<em>–</em>')+'</p></div></div>';
+  h += '<p class="ar-scale">Barème : '+PTS.cep+' par cépage trouvé, −'+PTS.cepBad+' par cépage faux (jamais moins de 0 par bouteille), '+PTS.region+' pour la région, '+PTS.chateau+' pour le château, '+PTS.theme+' pour le thème.</p></div>';
+  var el = document.createElement("div"); el.id = "rdet"; el.className = "gs-back"; el.innerHTML = h; document.body.appendChild(el);
 }
 
 /* ---------- Effets ---------- */
@@ -1112,14 +1216,41 @@ function celebrate(title, gain){
 SCREENS.session = arena; SCREENS.play = play;
 
 document.addEventListener("click", function(e){
+  if (e.target.id === "gsheet") { gSubClose(); return; }
+  if (e.target.id === "rdet") { $("rdet").remove(); return; }
   var b = e.target.closest("[data-a]"); if (!b) return;
   var a = b.getAttribute("data-a"), g = V.g;
   if (a === "arexit") { if (V.screen === "play") { V.screen = "session"; render(); } else { V.screen = "sessions"; V.back = []; render(); } window.scrollTo(0, 0); }
-  else if (a === "gplay") { if ((S.t[V.sid] || {}).closed) return; if (!S.me) { toast("Indique ton prénom dans Réglages"); return; } gStart(parseInt(b.getAttribute("data-n"), 10)); }
+  else if (a === "gplay") { if ((S.t[V.sid] || {}).closed) return; if (!who(V.sid)) { toast("Indique ton prénom dans Réglages"); return; } gStart(parseInt(b.getAttribute("data-n"), 10)); }
   else if (a === "gnext") { if (g.step === G_STEPS.length - 1) gFinish(); else { var ch = $("gchat"); if (ch) g.d.guess.chateau = trim(ch.value); gStep(g.step + 1); } }
   else if (a === "gprev") gStep(g.step - 1);
   else if (a === "gcol") { var c = T_BLIND[parseInt(b.getAttribute("data-i"), 10)]; g.d.couleur = c[0] + "|" + c[1]; tap(b); render(); }
-  else if (a === "gfam") { var k = b.getAttribute("data-k"), f = b.getAttribute("data-f"), o = g.d[k] = g.d[k] || {}; if (o[f]) delete o[f]; else o[f] = {sub:[], i:6}; tap(b); render(); }
+  else if (a === "gfam") {
+    var k = b.getAttribute("data-k"), f = b.getAttribute("data-f"), o = g.d[k] = g.d[k] || {}, now = Date.now(), lt = V.lastTap;
+    V.lastTap = {f:f, t:now};
+    if (lt && lt.f === f && now - lt.t < 400) { if (!o[f]) o[f] = {sub:[], i:6}; V.lastTap = null; render(); gSubOpen(k, f); return; }   /* double-toucher */
+    if (o[f]) delete o[f]; else o[f] = {sub:[], i:6}; tap(b); render();
+  }
+  else if (a === "gsub") { var sv = b.getAttribute("data-v"), sh = V.gs, si = sh.sub.indexOf(sv); if (si >= 0) sh.sub.splice(si, 1); else sh.sub.push(sv); if (b.classList.contains("add")) sh.q = ""; gSubRender(); }
+  else if (a === "gsubok") { var gg = V.g.d[V.gs.key] = V.g.d[V.gs.key] || {}; gg[V.gs.f] = {sub:V.gs.sub, i:V.gs.i}; gSubClose(); render(); }
+  else if (a === "gsubno") gSubClose();
+  else if (a === "claim") {
+    var nm = b.getAttribute("data-v"), cs = S.t[V.sid], cl = claimOf(V.sid, nm);
+    if (cl && cl.dev !== S.dev) { toast(nm + " est déjà pris"); render(); return; }
+    putItem({id:"cl-" + V.sid + "-" + norm(nm).replace(/[^a-z0-9]+/g, "-"), kind:"claim", sessionId:V.sid, name:nm, dev:S.dev});
+    S.claims[V.sid] = nm; save(); render(); window.scrollTo(0, 0); celebrate("Bienvenue " + nm + " !", cs && cs.name ? cs.name : "C’est parti");
+  }
+  else if (a === "orgwatch") { S.watch = S.watch || {}; S.watch[V.sid] = true; save(); render(); }
+  else if (a === "unclaim") {
+    var mc = claimOf(V.sid, S.claims[V.sid]);
+    if (mc && mc.dev === S.dev) { var x = JSON.parse(JSON.stringify(mc)); x.deleted = true; putItem(x); }
+    delete S.claims[V.sid]; save(); render();
+  }
+  else if (a === "release") {
+    var rc = claimOf(V.sid, b.getAttribute("data-v")); if (!rc) return;
+    if (!b.getAttribute("data-sure")) { b.setAttribute("data-sure", "1"); b.textContent = "Libérer ?"; return; }
+    var y = JSON.parse(JSON.stringify(rc)); y.deleted = true; putItem(y); render(); toast(rc.name + " est de nouveau libre");
+  }
   else if (a === "gpm") gScore((g.d.score || 10) + parseFloat(b.getAttribute("data-d")));
   else if (a === "gcep") { var v = b.getAttribute("data-v"), arr = g.d.guess.cepages, i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); if (b.classList.contains("add")) g.q = ""; tap(b); render(); }
   else if (a === "greg") { var r = b.getAttribute("data-v"); g.d.guess.region = same(r, g.d.guess.region) ? "" : r; g.q = ""; tap(b); render(); }
@@ -1128,7 +1259,9 @@ document.addEventListener("click", function(e){
     if (sBottles(V.sid).every(function(x){ return V.rv.open[x.n]; })) setTimeout(render, 700); }
   else if (a === "rall") { sBottles(V.sid).forEach(function(x){ V.rv.open[x.n] = true; }); render(); }
   else if (a === "rpodium") { V.rv.podium = true; render(); window.scrollTo(0, 0); setTimeout(confetti, 900); }
-  else if (a === "rback") { V.rv.podium = false; render(); }
+  else if (a === "rback") { V.rv.podium = false; render(); window.scrollTo(0, 0); }
+  else if (a === "rdet") pointsDetail(b.getAttribute("data-p"));
+  else if (a === "rdclose") { var rd = $("rdet"); if (rd) rd.remove(); }
 });
 function tap(b){ if (navigator.vibrate) navigator.vibrate(8); }
 function gScore(v){
@@ -1138,7 +1271,10 @@ function gScore(v){
   var fc = $("gface"), nf = face(v); if (fc.textContent !== nf) { fc.textContent = nf; fc.classList.remove("boing"); void fc.offsetWidth; fc.classList.add("boing"); if (navigator.vibrate) navigator.vibrate(6); }
 }
 document.addEventListener("input", function(e){
-  var t = e.target, g = V.g; if (!g || V.screen !== "play") return;
+  var t = e.target, g = V.g;
+  if (V.gs && t.id === "gsi") { V.gs.i = parseInt(t.value, 10); return; }
+  if (V.gs && t.id === "gsq") { V.gs.q = t.value; gSubRender(); return; }
+  if (!g || V.screen !== "play") return;
   if (t.id === "grange") gScore(parseFloat(t.value));
   else if (t.hasAttribute("data-gst")) { g.d.structure = g.d.structure || {}; g.d.structure[t.getAttribute("data-gst")] = parseInt(t.value, 10); }
   else if (t.id === "gq") { g.q = t.value; var pos = t.selectionStart; render(); var q = $("gq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }
